@@ -41,7 +41,11 @@ const MainApp = () => {
 
   return (
     <SafeAreaView style={[styles.root, isDark && styles.rootDark]}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={isDark ? '#0F172A' : '#FFFFFF'}
+        translucent={false}
+      />
       <PushNotificationToast />
       <AchievementToast />
       <Header onOpenProfile={() => setIsProfileVisible(true)} />

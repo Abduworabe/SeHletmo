@@ -41,14 +41,22 @@ export const AuthModal = () => {
     setErrorMessage('');
     if (authModalMode === 'signup') {
       if (!name.trim()) {
-        setErrorMessage(language === 'ar' ? 'يرجى إدخال الاسم' : 'እባክዎ ሙሉ ስምዎን ያስገቡ');
+        setErrorMessage(
+          language === 'ar'
+            ? 'يرجى إدخال الاسم'
+            : language === 'am'
+            ? 'እባክዎ ሙሉ ስምዎን ያስገቡ'
+            : 'Please enter your full name'
+        );
         return;
       }
       if (!email.trim() && !phone.trim()) {
         setErrorMessage(
           language === 'ar'
             ? 'يرجى إدخال البريد الإلكتروني أو الهاتف'
-            : 'እባክዎ ኢሜይል ወይም ስልክ ቁጥር ያስገቡ'
+            : language === 'am'
+            ? 'እባክዎ ኢሜይል ወይም ስልክ ቁጥር ያስገቡ'
+            : 'Please enter your email or phone number'
         );
         return;
       }
@@ -56,11 +64,15 @@ export const AuthModal = () => {
     } else {
       if (!email.trim()) {
         setErrorMessage(
-          language === 'ar' ? 'يرجى إدخال البريد الإلكتروني' : 'እባክዎ ኢሜይልዎን ያስገቡ'
+          language === 'ar'
+            ? 'يرجى إدخال البريد الإلكتروني'
+            : language === 'am'
+            ? 'እባክዎ ኢሜይልዎን ያስገቡ'
+            : 'Please enter your email address'
         );
         return;
       }
-      loginUser(name.trim() || 'ተማሪ (Student)', email.trim());
+      loginUser(name.trim() || (language === 'am' ? 'ተማሪ (Student)' : 'Student'), email.trim());
     }
   };
 
@@ -83,10 +95,14 @@ export const AuthModal = () => {
               {authModalMode === 'login'
                 ? language === 'ar'
                   ? 'تسجيل الدخول'
-                  : 'መግቢያ (Sign In)'
+                  : language === 'am'
+                  ? 'መግቢያ (Sign In)'
+                  : 'Sign In'
                 : language === 'ar'
                 ? 'إنشاء حساب جديد'
-                : 'አዲስ መለያ ይክፈቱ (Sign Up)'}
+                : language === 'am'
+                ? 'አዲስ መለያ ይክፈቱ (Sign Up)'
+                : 'Create Account'}
             </Text>
             <TouchableOpacity
               style={styles.closeBtn}
@@ -229,10 +245,14 @@ export const AuthModal = () => {
                 {authModalMode === 'login'
                   ? language === 'ar'
                     ? 'تسجيل الدخول'
-                    : 'ግባ (Log In)'
+                    : language === 'am'
+                    ? 'ግባ (Log In)'
+                    : 'Log In'
                   : language === 'ar'
                   ? 'إنشاء الحساب'
-                  : 'መለያ ፍጠር (Create Account)'}
+                  : language === 'am'
+                  ? 'መለያ ፍጠር (Create Account)'
+                  : 'Create Account'}
               </Text>
             </TouchableOpacity>
 
@@ -241,7 +261,11 @@ export const AuthModal = () => {
               onPress={() => setIsAuthModalVisible(false)}
             >
               <Text style={styles.guestBtnText}>
-                {language === 'ar' ? 'المتابعة كضيف' : 'እንደ እንግዳ ቀጥል (Continue as Guest)'}
+                {language === 'ar'
+                  ? 'المتابعة كضيف'
+                  : language === 'am'
+                  ? 'እንደ እንግዳ ቀጥል'
+                  : 'Continue as Guest'}
               </Text>
             </TouchableOpacity>
           </ScrollView>

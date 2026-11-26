@@ -4,13 +4,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 
 export const TabBar = () => {
-  const { activeTab, setActiveTab, t, isRTL, theme } = useApp();
+  const { activeTab, setActiveTab, t, isRTL, theme, downloadedIds } = useApp();
   const isDark = theme === 'dark';
 
   const tabs = [
     { key: 'home', label: t.home, icon: 'home-outline', iconActive: 'home' },
     { key: 'library', label: t.library, icon: 'library-outline', iconActive: 'library' },
-    { key: 'downloads', label: t.downloads, icon: 'arrow-down-circle-outline', iconActive: 'arrow-down-circle' },
+    { key: 'downloads', label: t.downloads, icon: 'arrow-down-circle-outline', iconActive: 'arrow-down-circle', badge: downloadedIds?.size || 0 },
     { key: 'newsFatwa', label: t.newsFatwa, icon: 'newspaper-outline', iconActive: 'newspaper' },
     { key: 'more', label: t.more, icon: 'ellipsis-horizontal-circle-outline', iconActive: 'ellipsis-horizontal-circle' },
   ];
@@ -26,11 +26,18 @@ export const TabBar = () => {
             onPress={() => setActiveTab(tab.key)}
             activeOpacity={0.7}
           >
-            <Ionicons
-              name={isActive ? tab.iconActive : tab.icon}
-              size={22}
-              color={isActive ? '#0D9488' : isDark ? '#64748B' : '#94A3B8'}
-            />
+            <View style={styles.iconWrap}>
+              <Ionicons
+                name={isActive ? tab.iconActive : tab.icon}
+                size={22}
+                color={isActive ? '#0D9488' : isDark ? '#64748B' : '#94A3B8'}
+              />
+              {tab.badge > 0 && (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{tab.badge > 99 ? '99+' : tab.badge}</Text>
+                </View>
+              )}
+            </View>
             <Text
               style={[
                 styles.tabLabel,
@@ -75,6 +82,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
+  },
+  iconWrap: {
+    position: 'relative',
+  },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    right: -10,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#0D9488',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  badgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   tabLabel: {
     fontSize: 10,

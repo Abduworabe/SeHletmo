@@ -835,7 +835,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
               {t.featuredSeries}
             </Text>
             <TouchableOpacity onPress={() => setActiveTab('library')}>
-              <Text style={styles.seeAllText}>{t.seeAll}</Text>
+              <Text style={styles.seeAllText}>{t.all} →</Text>
             </TouchableOpacity>
           </View>
 

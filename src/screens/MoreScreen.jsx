@@ -1,8 +1,9 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, Share, Image, Linking } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, Share, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { SHEIKH_INFO } from '../data/initialCatalog';
+import { AppLogo } from '../components/AppLogo';
 
 export const MoreScreen = ({ onOpenProfile }) => {
   const {
@@ -16,7 +17,8 @@ export const MoreScreen = ({ onOpenProfile }) => {
     setFontSize,
     notificationTopics,
     toggleNotificationTopic,
-    triggerMockPush,
+    syncWithTelegram,
+    isSyncing,
     resetOnboarding,
     user,
     listeningStats,
@@ -35,7 +37,7 @@ export const MoreScreen = ({ onOpenProfile }) => {
     try {
       await Share.share({
         title: t.appTitle,
-        message: `${t.appTitle} - Islamic Lessons Mobile App\nListen to lessons, read fatwas and news offline.\nDownload link: https://play.google.com/store/apps/details?id=com.islamiclessons.app`,
+        message: `${t.appTitle}\n${SHEIKH_INFO.name_am}\n${SHEIKH_INFO.telegram_url || 'https://t.me/abdulham'}`,
       });
     } catch (e) {
       console.warn(e);
@@ -73,7 +75,10 @@ export const MoreScreen = ({ onOpenProfile }) => {
           <View style={[styles.profileBannerInfo, isRTL && { alignItems: 'flex-end' }]}>
             <Text style={[styles.profileBannerName, isDark && styles.textLight]}>{user.name}</Text>
             <Text style={styles.profileBannerStats}>
-              🔥 {listeningStats.streakDays} ቀን ተከታታይ • 🏆 {unlockedAchievementIds.size} ሜዳሊያዎች
+              🔥 {listeningStats.streakDays}{' '}
+              {language === 'ar' ? 'أيام متتالية' : language === 'am' ? 'ቀን ተከታታይ' : 'day streak'} • 🏆{' '}
+              {unlockedAchievementIds.size}{' '}
+              {language === 'ar' ? 'إنجازات' : language === 'am' ? 'ሜዳሊያዎች' : 'badges'}
             </Text>
           </View>
           <Ionicons
@@ -87,20 +92,24 @@ export const MoreScreen = ({ onOpenProfile }) => {
       {/* Official Telegram Channel Card */}
       <View style={[styles.channelCard, isDark && styles.cardDark]}>
         <View style={[styles.channelRow, isRTL && styles.rtlRow]}>
-          <Image source={{ uri: SHEIKH_INFO.avatar_url }} style={styles.channelAvatar} />
+          <AppLogo size={52} showText={false} />
           <View style={[styles.channelInfo, isRTL && { alignItems: 'flex-end' }]}>
             <Text style={[styles.channelTitle, isDark && styles.textLight]} numberOfLines={2}>
-              {SHEIKH_INFO.name_am}
+              {language === 'ar'
+                ? SHEIKH_INFO.name_ar
+                : language === 'am'
+                ? SHEIKH_INFO.name_am
+                : SHEIKH_INFO.name_en}
             </Text>
             <Text style={styles.channelSubscribers}>
-              {SHEIKH_INFO.subscribers} Subscribers • @{SHEIKH_INFO.channel_username}
+              {SHEIKH_INFO.subscribers} Subscribers • {SHEIKH_INFO.telegram_channel || '@abdulham'}
             </Text>
           </View>
         </View>
 
         <TouchableOpacity
           style={styles.openTelegramBtn}
-          onPress={() => Linking.openURL(SHEIKH_INFO.channel_url)}
+          onPress={() => Linking.openURL(SHEIKH_INFO.telegram_url || 'https://t.me/abdulham').catch(() => {})}
           activeOpacity={0.8}
         >
           <Ionicons name="paper-plane" size={16} color="#FFFFFF" />
@@ -144,10 +153,10 @@ export const MoreScreen = ({ onOpenProfile }) => {
         </View>
       </View>
 
-      {/* Appearance & Font Size (FR-APP-70) */}
+      {/* Appearance & Font Size */}
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}>
-          {t.theme} & Display
+          {t.theme}
         </Text>
         <View style={[styles.card, isDark && styles.cardDark]}>
           <View style={[styles.switchRow, isRTL && styles.rtlRow]}>
@@ -172,7 +181,9 @@ export const MoreScreen = ({ onOpenProfile }) => {
           <View style={[styles.switchRow, styles.borderTop, isDark && styles.borderDark, isRTL && styles.rtlRow]}>
             <View style={[styles.rowLeft, isRTL && styles.rtlRow]}>
               <Ionicons name="text-outline" size={20} color="#0D9488" />
-              <Text style={[styles.rowLabel, isDark && styles.textLight]}>Large Text Font</Text>
+              <Text style={[styles.rowLabel, isDark && styles.textLight]}>
+                {language === 'ar' ? 'تكبير حجم الخط' : language === 'am' ? 'ትልቅ የጽሑፍ መጠን' : 'Large Text Font'}
+              </Text>
             </View>
             <Switch
               value={fontSize === 'large'}
@@ -184,28 +195,35 @@ export const MoreScreen = ({ onOpenProfile }) => {
         </View>
       </View>
 
-      {/* Interactive Workflow Tools (W7 & W8) */}
+      {/* Channel Sync & Setup Tools */}
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}>
-          Workflow Simulation Tools
+          {language === 'ar' ? 'المزامنة والإعداد' : language === 'am' ? 'ማመሳሰልና ማስተካከያ' : 'Sync & Setup'}
         </Text>
         <View style={[styles.card, isDark && styles.cardDark]}>
           <TouchableOpacity
             style={[styles.actionRow, isRTL && styles.rtlRow]}
-            onPress={() => triggerMockPush()}
+            onPress={() => syncWithTelegram(true)}
+            disabled={isSyncing}
           >
             <View style={[styles.rowLeft, isRTL && styles.rtlRow]}>
-              <Ionicons name="paper-plane-outline" size={20} color="#0D9488" />
+              <Ionicons name="sync-outline" size={20} color="#0D9488" />
               <View>
                 <Text style={[styles.rowLabel, isDark && styles.textLight]}>
-                  Test Push Notification (W7)
+                  {language === 'ar'
+                    ? 'تحديث الدروس من @abdulham'
+                    : language === 'am'
+                    ? 'አዳዲስ ደርሶችን ከ@abdulham አምጣ'
+                    : 'Check for New Lessons (@abdulham)'}
                 </Text>
                 <Text style={[styles.actionSub, isDark && styles.textMutedDark]}>
-                  Triggers realistic incoming FCM new lesson alert
+                  {isSyncing
+                    ? language === 'am' ? 'በማመሳሰል ላይ...' : 'Syncing...'
+                    : language === 'am' ? 'የቅርብ ጊዜ ትምህርቶችን ይፈትሻል' : 'Fetches newly posted channel audio lessons'}
                 </Text>
               </View>
             </View>
-            <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+            <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#94A3B8" />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -216,29 +234,65 @@ export const MoreScreen = ({ onOpenProfile }) => {
               <Ionicons name="sparkles-outline" size={20} color="#0D9488" />
               <View>
                 <Text style={[styles.rowLabel, isDark && styles.textLight]}>
-                  Show First-Launch Setup (W8)
+                  {language === 'ar'
+                    ? 'دليل اللغة والإعداد الأولي'
+                    : language === 'am'
+                    ? 'የመጀመሪያ ቋንቋና አጠቃቀም መምሪያ'
+                    : 'Language & Setup Guide'}
                 </Text>
                 <Text style={[styles.actionSub, isDark && styles.textMutedDark]}>
-                  Re-test initial language & permission modal
+                  {language === 'am' ? 'የቋንቋ ምርጫና መግቢያ ገጽን ይከፍታል' : 'Opens welcome language and offline overview'}
                 </Text>
               </View>
             </View>
-            <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+            <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#94A3B8" />
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Notifications Preferences (FR-NOT-01 to 04) */}
+      {/* Notifications Preferences */}
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}>
           {t.notifications}
         </Text>
         <View style={[styles.card, isDark && styles.cardDark]}>
           {[
-            { key: 'lessons', label: 'New Lessons & Series' },
-            { key: 'news', label: 'News & Announcements' },
-            { key: 'fatwa', label: 'Fatwas & Answers' },
-            { key: 'khutbah', label: 'Friday Khutbah Reminders' },
+            {
+              key: 'lessons',
+              label:
+                language === 'ar'
+                  ? 'الدروس والسلاسل الجديدة'
+                  : language === 'am'
+                  ? 'አዳዲስ ደርሶችና ተከታታይ ኪታቦች'
+                  : 'New Lessons & Series',
+            },
+            {
+              key: 'news',
+              label:
+                language === 'ar'
+                  ? 'الأخبار والإعلانات'
+                  : language === 'am'
+                  ? 'ዜናዎችና ማስታወቂያዎች'
+                  : 'News & Announcements',
+            },
+            {
+              key: 'fatwa',
+              label:
+                language === 'ar'
+                  ? 'الفتاوى والأسئلة'
+                  : language === 'am'
+                  ? 'ፈታዋዎችና መልሶች'
+                  : 'Fatwas & Answers',
+            },
+            {
+              key: 'khutbah',
+              label:
+                language === 'ar'
+                  ? 'تنبيهات خطبة الجمعة'
+                  : language === 'am'
+                  ? 'የጁሙዓ ኹጥባ ማስታወሻዎች'
+                  : 'Friday Khutbah Reminders',
+            },
           ].map((topic, idx) => (
             <View
               key={topic.key}
@@ -303,17 +357,28 @@ export const MoreScreen = ({ onOpenProfile }) => {
         <View style={[styles.card, isDark && styles.cardDark]}>
           <View style={[styles.infoRow, isRTL && styles.rtlRow]}>
             <Text style={[styles.rowLabel, isDark && styles.textLight]}>{t.version}</Text>
-            <Text style={[styles.infoValue, isDark && styles.textMutedDark]}>1.1 (Draft SRS)</Text>
+            <Text style={[styles.infoValue, isDark && styles.textMutedDark]}>1.0.0</Text>
           </View>
 
-          <View style={[styles.infoRow, styles.borderTop, isDark && styles.borderDark, isRTL && styles.rtlRow]}>
+          <TouchableOpacity
+            style={[styles.infoRow, styles.borderTop, isDark && styles.borderDark, isRTL && styles.rtlRow]}
+            onPress={() => Linking.openURL(SHEIKH_INFO.telegram_url || 'https://t.me/abdulham').catch(() => {})}
+          >
             <Text style={[styles.rowLabel, isDark && styles.textLight]}>{t.contact}</Text>
-            <Text style={[styles.infoValue, { color: '#0D9488' }]}>office@sheikh-lessons.org</Text>
-          </View>
+            <Text style={[styles.infoValue, { color: '#0D9488' }]}>
+              {SHEIKH_INFO.telegram_channel || '@abdulham'}
+            </Text>
+          </TouchableOpacity>
 
           <View style={[styles.infoRow, styles.borderTop, isDark && styles.borderDark, isRTL && styles.rtlRow]}>
             <Text style={[styles.rowLabel, isDark && styles.textLight]}>{t.privacyPolicy}</Text>
-            <Text style={[styles.infoValue, isDark && styles.textMutedDark]}>Standard Local Storage</Text>
+            <Text style={[styles.infoValue, isDark && styles.textMutedDark]}>
+              {language === 'ar'
+                ? 'تخزين محلي خاص'
+                : language === 'am'
+                ? 'በስልክዎ ላይ የሚቀመጥ (Private)'
+                : 'Offline & Private Local Storage'}
+            </Text>
           </View>
         </View>
       </View>

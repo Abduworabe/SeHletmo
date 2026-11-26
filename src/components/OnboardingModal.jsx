@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
+import { AppLogo } from './AppLogo';
 
 export const OnboardingModal = () => {
   const { hasCompletedOnboarding, completeOnboarding, language, setLanguage, t, isRTL, theme } =
@@ -30,7 +31,7 @@ export const OnboardingModal = () => {
       <SafeAreaView style={[styles.container, isDark && styles.containerDark]}>
         <View style={styles.header}>
           <View style={styles.logoCircle}>
-            <Ionicons name="book" size={40} color="#0D9488" />
+            <AppLogo size={68} showText={false} />
           </View>
           <Text style={[styles.welcomeTitle, isDark && styles.textLight]}>
             {language === 'ar'
@@ -40,7 +41,11 @@ export const OnboardingModal = () => {
               : 'Welcome to Islamic Lessons'}
           </Text>
           <Text style={[styles.welcomeSub, isDark && styles.textMutedDark]}>
-            Workflow W8 • First Launch & Setup
+            {language === 'ar'
+              ? 'دروس وفتاوى فضيلة الشيخ عبد الحميد اللتمي'
+              : language === 'am'
+              ? 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ ትምህርቶችና ፈታዋዎች'
+              : 'Shaykh Abdulhamid Al-Latamiyy • @abdulham'}
           </Text>
         </View>
 
@@ -82,7 +87,9 @@ export const OnboardingModal = () => {
               onPress={() => setStep(2)}
               activeOpacity={0.8}
             >
-              <Text style={styles.primaryBtnText}>Next →</Text>
+              <Text style={styles.primaryBtnText}>
+                {language === 'ar' ? 'التالي ←' : language === 'am' ? 'ቀጣይ →' : 'Next →'}
+              </Text>
             </TouchableOpacity>
           </View>
         )}
@@ -94,10 +101,14 @@ export const OnboardingModal = () => {
                 <Ionicons name="notifications-outline" size={26} color="#0D9488" />
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.featureHeading, isDark && styles.textLight]}>
-                    {t.notifications} (FCM Topics)
+                    {t.notifications}
                   </Text>
                   <Text style={[styles.featureDesc, isDark && styles.textMutedDark]}>
-                    Receive timely updates when new lessons, Friday Khutbahs, or fatwas are published.
+                    {language === 'ar'
+                      ? 'إشعارات فورية عند صدور الدروس والخطب والفتاوى الجديدة.'
+                      : language === 'am'
+                      ? 'አዳዲስ ደርሶች፣ ኹጥባዎችና ፈታዋዎች ሲለቀቁ ወዲያውኑ መልዕክት ይድረስዎ።'
+                      : 'Receive timely updates when new lessons, Friday Khutbahs, or fatwas are published.'}
                   </Text>
                 </View>
               </View>
@@ -106,10 +117,14 @@ export const OnboardingModal = () => {
                 <Ionicons name="cloud-offline-outline" size={26} color="#0D9488" />
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.featureHeading, isDark && styles.textLight]}>
-                    {t.offlineMode} Ready
+                    {t.offlineMode}
                   </Text>
                   <Text style={[styles.featureDesc, isDark && styles.textMutedDark]}>
-                    Content is cached automatically so the app opens instantly even without internet.
+                    {language === 'ar'
+                      ? 'حمّل الدروس والكتب للاستماع والقراءة بدون إنترنت في أي وقت.'
+                      : language === 'am'
+                      ? 'ደርሶችንና ኪታቦችን አውርደው ያለ ኢንተርኔት በማንኛውም ጊዜ ይጠቀሙ።'
+                      : 'Download audio lessons and Kitab PDFs to listen and read anytime offline.'}
                   </Text>
                 </View>
               </View>
@@ -129,7 +144,9 @@ export const OnboardingModal = () => {
               style={styles.backStepBtn}
               onPress={() => setStep(1)}
             >
-              <Text style={styles.backStepText}>← Back</Text>
+              <Text style={styles.backStepText}>
+                {language === 'ar' ? '→ رجوع' : language === 'am' ? '← ተመለስ' : '← Back'}
+              </Text>
             </TouchableOpacity>
           </View>
         )}
