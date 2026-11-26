@@ -1,0 +1,13 @@
+name = "telegram-audio-stream"
+main = "worker.js"
+compatibility_date = "2024-01-01"
+
+[vars]
+CHANNEL_USERNAME = "abdulham"
+# Optional: add your Bot Token from @BotFather for direct Bot API streaming
+# BOT_TOKEN = "your_bot_token_here"
+
+# Optional Cloudflare KV namespace for caching message-to-file_id mappings
+# [[kv_namespaces]]
+# binding = "AUDIO_MAP"
+# id = "your_kv_namespace_id"

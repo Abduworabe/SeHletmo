@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "routes": [
+    {
+      "src": "/stream/(?<msgId>[^/]+)",
+      "dest": "/api/stream?msg_id=$msgId"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/api/stream"
+    }
+  ]
+}

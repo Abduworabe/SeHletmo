@@ -1,0 +1,316 @@
+import { Directory, File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import { getLessonAudioUrl, STREAM_CONFIG } from '../config/streamConfig';
+
+const STATE_FILENAME = 'app_state_v1.json';
+const AUDIO_DIR_NAME = 'offline_audio';
+const PDF_DIR_NAME = 'offline_pdfs';
+
+function getAudioDirectory() {
+  return new Directory(Paths.document, AUDIO_DIR_NAME);
+}
+
+function getPdfDirectory() {
+  return new Directory(Paths.document, PDF_DIR_NAME);
+}
+
+function ensureDirectory(dir) {
+  if (!dir.exists) {
+    dir.create({ idempotent: true, intermediates: true });
+  }
+}
+
+export function getAudioFilenameForLesson(lesson) {
+  const safeId = String(lesson?.id || lesson?.telegram_msg_id || 'lesson').replace(/[^a-zA-Z0-9_-]+/g, '_');
+  const extMatch = String(lesson?.file_name || '').match(/\.(mp3|m4a|ogg|opus|wav|aac)$/i);
+  const ext = extMatch ? extMatch[0].toLowerCase() : '.mp3';
+  return `${safeId}${ext}`;
+}
+
+export function getOfflineAudioFile(lesson) {
+  return new File(getAudioDirectory(), getAudioFilenameForLesson(lesson));
+}
+
+export function getLocalAudioUriIfExists(lesson) {
+  if (!lesson) return null;
+  try {
+    const dir = getAudioDirectory();
+    if (!dir.exists) return null;
+    const f = getOfflineAudioFile(lesson);
+    if (f.exists && f.size > 1024) {
+      return f.uri;
+    }
+    // Also check .mp3 fallback if lesson had different extension metadata
+    const mp3File = new File(dir, `${String(lesson.id || 'lesson').replace(/[^a-zA-Z0-9_-]+/g, '_')}.mp3`);
+    if (mp3File.exists && mp3File.size > 1024) {
+      return mp3File.uri;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export async function downloadLessonAudioToDisk(lesson, onProgress) {
+  if (!lesson) throw new Error('Lesson missing');
+  const remoteUrl = lesson.answer_audio_url || getLessonAudioUrl(lesson);
+  if (!remoteUrl || !remoteUrl.startsWith('http')) {
+    throw new Error('No remote audio URL available');
+  }
+
+  const dir = getAudioDirectory();
+  ensureDirectory(dir);
+  const destFile = getOfflineAudioFile(lesson);
+
+  let lastReportedPct = 0;
+  const resultFile = await File.downloadFileAsync(remoteUrl, destFile, {
+    idempotent: true,
+    headers: { Accept: 'audio/*,*/*' },
+    onProgress: ({ bytesWritten, totalBytes }) => {
+      if (!onProgress) return;
+      const estTotal =
+        totalBytes && totalBytes > 0
+          ? totalBytes
+          : Math.max((lesson.size_mb || 8) * 1024 * 1024, bytesWritten + 1024);
+      const pct = Math.min(99, Math.max(2, Math.round((bytesWritten / estTotal) * 100)));
+      if (pct - lastReportedPct >= 4 || pct >= 98) {
+        lastReportedPct = pct;
+        onProgress(pct);
+      }
+    },
+  });
+
+  if (!resultFile.exists || resultFile.size <= 1024) {
+    try {
+      if (resultFile.exists) resultFile.delete();
+    } catch {
+      // ignore cleanup error
+    }
+    throw new Error('Downloaded audio file was empty or invalid');
+  }
+
+  return {
+    uri: resultFile.uri,
+    sizeBytes: resultFile.size,
+  };
+}
+
+export function deleteOfflineAudioFile(lesson) {
+  if (!lesson) return;
+  try {
+    const f = getOfflineAudioFile(lesson);
+    if (f.exists) f.delete();
+  } catch {
+    // ignore
+  }
+}
+
+export function clearAllOfflineAudioFiles() {
+  try {
+    const dir = getAudioDirectory();
+    if (dir.exists) {
+      dir.delete();
+    }
+    ensureDirectory(dir);
+  } catch {
+    // ignore
+  }
+}
+
+export function scanOfflineAudioDirectory() {
+  const downloadedMap = {};
+  const sizeMap = {};
+  let totalBytes = 0;
+
+  try {
+    const dir = getAudioDirectory();
+    if (!dir.exists) {
+      return { downloadedIds: [], downloadedMap, sizeMap, totalBytes: 0 };
+    }
+    const items = dir.list();
+    for (const item of items) {
+      if (item && 'size' in item && item.exists && item.size > 1024) {
+        const baseId = item.name.replace(/\.(mp3|m4a|ogg|opus|wav|aac)$/i, '');
+        downloadedMap[baseId] = item.uri;
+        sizeMap[baseId] = item.size;
+        totalBytes += item.size;
+      }
+    }
+  } catch {
+    // ignore scan error
+  }
+
+  return {
+    downloadedIds: Object.keys(downloadedMap),
+    downloadedMap,
+    sizeMap,
+    totalBytes,
+  };
+}
+
+// --- Persistent Offline PDF Helpers ---
+
+export function buildPdfFilename(pdfUrl, fallbackTitle = 'document') {
+  const msgMatch = String(pdfUrl || '').match(/msg_id=(\d+)/);
+  if (msgMatch) {
+    return `kitab_v1_${msgMatch[1]}.pdf`;
+  }
+  const clean = String(fallbackTitle || 'document')
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40);
+  let hash = 0;
+  for (let i = 0; i < String(pdfUrl || '').length; i += 1) {
+    hash = ((hash << 5) - hash + String(pdfUrl).charCodeAt(i)) | 0;
+  }
+  return `kitab_v1_${clean || 'doc'}_${Math.abs(hash)}.pdf`;
+}
+
+export function getLocalPdfFileIfExists(pdfUrl, fallbackTitle = 'document') {
+  if (!pdfUrl) return null;
+  try {
+    const filename = buildPdfFilename(pdfUrl, fallbackTitle);
+    const docDir = getPdfDirectory();
+    if (docDir.exists) {
+      const docFile = new File(docDir, filename);
+      if (docFile.exists && docFile.size > 1024) return docFile;
+    }
+    // Check legacy cache location as well
+    const cacheFile = new File(Paths.cache, filename);
+    if (cacheFile.exists && cacheFile.size > 1024) return cacheFile;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export async function downloadPdfToOfflineStorage(pdfUrl, fallbackTitle = 'Kitab PDF') {
+  if (!pdfUrl) throw new Error('PDF URL missing');
+  const existing = getLocalPdfFileIfExists(pdfUrl, fallbackTitle);
+  const dir = getPdfDirectory();
+  ensureDirectory(dir);
+  const filename = buildPdfFilename(pdfUrl, fallbackTitle);
+  const targetFile = new File(dir, filename);
+
+  if (existing && existing.uri === targetFile.uri) {
+    return targetFile;
+  }
+
+  const downloaded = await File.downloadFileAsync(pdfUrl, targetFile, { idempotent: true });
+  if (!downloaded.exists || downloaded.size <= 1024) {
+    try {
+      if (downloaded.exists) downloaded.delete();
+    } catch {
+      // ignore
+    }
+    throw new Error('Failed to download valid PDF file');
+  }
+  return downloaded;
+}
+
+export function deleteOfflinePdfFile(pdfUrl, fallbackTitle = 'document') {
+  try {
+    const filename = buildPdfFilename(pdfUrl, fallbackTitle);
+    const docFile = new File(getPdfDirectory(), filename);
+    if (docFile.exists) docFile.delete();
+  } catch {
+    // ignore
+  }
+}
+
+export function scanOfflinePdfDirectory() {
+  const savedNames = new Set();
+  let totalBytes = 0;
+  try {
+    const dir = getPdfDirectory();
+    if (dir.exists) {
+      for (const item of dir.list()) {
+        if (item && 'size' in item && item.exists && item.size > 1024) {
+          savedNames.add(item.name);
+          totalBytes += item.size;
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return { savedNames, totalBytes };
+}
+
+// --- Persistent App State (JSON in Paths.document) ---
+
+export function loadPersistedAppState() {
+  try {
+    const file = new File(Paths.document, STATE_FILENAME);
+    if (!file.exists || file.size === 0) return null;
+    const raw = file.textSync();
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (err) {
+    console.warn('Could not load persisted app state:', err);
+    return null;
+  }
+}
+
+export async function savePersistedAppState(stateObj) {
+  try {
+    const file = new File(Paths.document, STATE_FILENAME);
+    await file.write(JSON.stringify(stateObj));
+  } catch (err) {
+    console.warn('Could not persist app state:', err);
+  }
+}
+
+// --- Lightweight Network / Proxy Reachability Check ---
+
+export async function checkNetworkConnectivity() {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 3500);
+  try {
+    const healthUrl = STREAM_CONFIG.LOCAL_PROXY_URL.replace('/stream', '/health');
+    const res = await fetch(healthUrl, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+    if (res.ok) return true;
+  } catch {
+    clearTimeout(timeoutId);
+  }
+
+  // Fallback check against public web endpoint in case local dev proxy isn't running
+  const webController = new AbortController();
+  const webTimeout = setTimeout(() => webController.abort(), 3500);
+  try {
+    const res = await fetch(`https://t.me/${STREAM_CONFIG.CHANNEL}`, {
+      method: 'HEAD',
+      signal: webController.signal,
+    });
+    clearTimeout(webTimeout);
+    return res.status > 0;
+  } catch {
+    clearTimeout(webTimeout);
+    return false;
+  }
+}
+
+// --- Persistent Offline Blog / Matn Text Save & Export ---
+
+export async function saveAndExportBlogNote(title, content, idHint = 'note') {
+  const safeId = String(idHint || 'note').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 48);
+  const notesDir = new Directory(Paths.document, 'offline_notes');
+  ensureDirectory(notesDir);
+
+  const noteFile = new File(notesDir, `blog_${safeId}.txt`);
+  const formattedText = `${title || 'Islamic Lesson Notes'}\n${'='.repeat(40)}\n\n${content || ''}\n\n— @abdulham\n`;
+  await noteFile.write(formattedText);
+
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(noteFile.uri, {
+      mimeType: 'text/plain',
+      dialogTitle: title || 'Save Blog / Notes',
+    });
+  }
+
+  return noteFile.uri;
+}

@@ -1,0 +1,615 @@
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useApp } from '../context/AppContext';
+import { useAudioPlayer } from '../context/AudioPlayerContext';
+import { openPdfWithExternalReader } from '../utils/pdfOpener';
+
+export const DownloadsScreen = () => {
+  const {
+    t,
+    language,
+    isRTL,
+    theme,
+    categories,
+    lessons,
+    fatwas,
+    pdfs,
+    downloadedIds,
+    deleteDownload,
+    clearAllDownloads,
+    totalStorageMB,
+    isWifiOnly,
+    setIsWifiOnly,
+    setActiveTab,
+    isOffline,
+    isPdfOfflineSaved,
+    removeOfflinePdf,
+    refreshOfflineStorage,
+  } = useApp();
+
+  const { playLesson, currentLesson, isPlaying } = useAudioPlayer();
+  const isDark = theme === 'dark';
+
+  const [selectedCatFilter, setSelectedCatFilter] = useState(null);
+  const [offlineTab, setOfflineTab] = useState('audio'); // 'audio' | 'pdfs'
+
+  const allDownloadableAudio = [...(lessons || []), ...(fatwas || []).filter((f) => f.answer_audio_url)];
+  const downloadedLessons = allDownloadableAudio.filter((l) => {
+    const isDl = downloadedIds.has(l.id);
+    if (!isDl) return false;
+    if (selectedCatFilter) return (l.categoryId || 'cat_fiqh') === selectedCatFilter;
+    return true;
+  });
+
+  const savedOfflinePdfs = (pdfs || []).filter((pdf) =>
+    isPdfOfflineSaved(pdf.pdf_url, pdf.title_am || pdf.title_en)
+  );
+
+  const getTitle = (item) => {
+    if (language === 'ar') return item.title_ar || item.question_ar;
+    if (language === 'am') return item.title_am || item.question_am;
+    return item.title_en || item.question_en;
+  };
+
+  const handleClearAll = () => {
+    Alert.alert(
+      t.deleteAll,
+      'Are you sure you want to remove all offline downloaded audio files?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: t.deleteAll, style: 'destructive', onPress: clearAllDownloads },
+      ]
+    );
+  };
+
+  return (
+    <ScrollView
+      style={[styles.container, isDark && styles.containerDark]}
+      contentContainerStyle={styles.content}
+    >
+      {/* Storage Header Card (FR-APP-33) */}
+      <View style={[styles.storageCard, isDark && styles.storageCardDark]}>
+        <View style={[styles.storageTopRow, isRTL && styles.rtlRow]}>
+          <View>
+            <Text style={[styles.storageLabel, isDark && styles.textMutedDark]}>
+              {t.storageUsed}
+            </Text>
+            <Text style={[styles.storageValue, isDark && styles.textLight]}>
+              {totalStorageMB} <Text style={{ fontSize: 16, fontWeight: '600' }}>MB</Text>
+            </Text>
+          </View>
+
+          {downloadedLessons.length > 0 && (
+            <TouchableOpacity style={styles.clearBtn} onPress={handleClearAll}>
+              <Ionicons name="trash-outline" size={16} color="#EF4444" />
+              <Text style={styles.clearBtnText}>{t.deleteAll}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* Visual Storage Bar */}
+        <View style={styles.storageBarTrack}>
+          <View
+            style={[
+              styles.storageBarFill,
+              { width: `${Math.min(100, Math.max(5, (parseFloat(totalStorageMB) / 200) * 100))}%` },
+            ]}
+          />
+        </View>
+        <Text style={[styles.storageSubtext, isDark && styles.textMutedDark]}>
+          {downloadedLessons.length} {t.lessonCount} • {savedOfflinePdfs.length} PDF{' '}
+          {language === 'ar'
+            ? 'متاحة بدون إنترنت'
+            : language === 'am'
+              ? 'ያለ ኢንተርኔት (Offline) ዝግጁ ናቸው'
+              : 'ready for offline use'}
+          {isOffline ? ' • 📴 Offline' : ''}
+        </Text>
+      </View>
+
+      {/* Audio vs Saved PDFs Segmented Switch */}
+      <View style={[styles.segmentBar, isDark && styles.prefBannerDark, isRTL && styles.rtlRow]}>
+        <TouchableOpacity
+          style={[styles.segmentBtn, offlineTab === 'audio' && styles.segmentBtnActive]}
+          onPress={() => setOfflineTab('audio')}
+        >
+          <Ionicons
+            name="musical-notes-outline"
+            size={15}
+            color={offlineTab === 'audio' ? '#FFFFFF' : '#64748B'}
+          />
+          <Text style={[styles.segmentBtnText, offlineTab === 'audio' && styles.segmentBtnTextActive]}>
+            {language === 'ar' ? 'الصوتيات' : language === 'am' ? 'የወረዱ ድምፆች' : 'Audio'} ({downloadedLessons.length})
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.segmentBtn, offlineTab === 'pdfs' && styles.segmentBtnActive]}
+          onPress={() => setOfflineTab('pdfs')}
+        >
+          <Ionicons
+            name="document-text-outline"
+            size={15}
+            color={offlineTab === 'pdfs' ? '#FFFFFF' : '#64748B'}
+          />
+          <Text style={[styles.segmentBtnText, offlineTab === 'pdfs' && styles.segmentBtnTextActive]}>
+            {language === 'ar' ? 'كتب PDF' : language === 'am' ? 'የወረዱ ኪታቦች (PDF)' : 'PDF Books'} ({savedOfflinePdfs.length})
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Wi-Fi Only Preference Banner (FR-APP-32) */}
+      <View style={[styles.prefBanner, isDark && styles.prefBannerDark, isRTL && styles.rtlRow]}>
+        <Ionicons name="wifi" size={20} color="#0D9488" />
+        <View style={[styles.prefInfo, isRTL && { alignItems: 'flex-end' }]}>
+          <Text style={[styles.prefTitle, isDark && styles.textLight]}>{t.wifiOnly}</Text>
+          <Text style={[styles.prefDesc, isDark && styles.textMutedDark]}>
+            {isWifiOnly ? 'Enabled: saves mobile data' : 'Disabled: allows cellular download'}
+          </Text>
+        </View>
+        <TouchableOpacity
+          style={[styles.togglePill, isWifiOnly && styles.togglePillActive]}
+          onPress={() => setIsWifiOnly(!isWifiOnly)}
+        >
+          <Text style={[styles.toggleText, isWifiOnly && styles.toggleTextActive]}>
+            {isWifiOnly ? 'ON' : 'OFF'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Category Filter Chips (FR-APP-19) */}
+      <View style={styles.filterSection}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[styles.filterScroll, isRTL && { flexDirection: 'row-reverse' }]}
+        >
+          <TouchableOpacity
+            style={[
+              styles.filterChip,
+              selectedCatFilter === null && styles.filterChipActive,
+              isDark && styles.filterChipDark,
+            ]}
+            onPress={() => setSelectedCatFilter(null)}
+          >
+            <Text
+              style={[
+                styles.filterChipText,
+                selectedCatFilter === null && styles.filterChipTextActive,
+                isDark && styles.textLight,
+              ]}
+            >
+              {t.all}
+            </Text>
+          </TouchableOpacity>
+
+          {categories.map((cat) => {
+            const isSel = selectedCatFilter === cat.id;
+            const catName =
+              language === 'ar' ? cat.name_ar : language === 'am' ? cat.name_am : cat.name_en;
+            return (
+              <TouchableOpacity
+                key={cat.id}
+                style={[
+                  styles.filterChip,
+                  isSel && styles.filterChipActive,
+                  isDark && styles.filterChipDark,
+                ]}
+                onPress={() => setSelectedCatFilter(isSel ? null : cat.id)}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    isSel && styles.filterChipTextActive,
+                    isDark && styles.textLight,
+                  ]}
+                >
+                  {catName}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* Downloaded List or Offline PDFs */}
+      {offlineTab === 'pdfs' ? (
+        <View>
+          <Text style={[styles.sectionHeading, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}>
+            {language === 'ar' ? 'الكتب المحفوظة للقراءة بدون إنترنت' : language === 'am' ? 'ያለ ኢንተርኔት የሚነበቡ ኪታቦች (PDF)' : 'Offline PDF Books'} ({savedOfflinePdfs.length})
+          </Text>
+          {savedOfflinePdfs.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Ionicons name="document-text-outline" size={60} color="#94A3B8" />
+              <Text style={[styles.emptyTitle, isDark && styles.textLight]}>
+                {language === 'ar' ? 'لا توجد ملفات PDF محفوظة بعد' : language === 'am' ? 'ምንም የወረደ PDF ኪታብ የለም' : 'No Offline PDFs Yet'}
+              </Text>
+              <Text style={[styles.emptySubtitle, isDark && styles.textMutedDark]}>
+                {language === 'ar'
+                  ? 'افتح أو احفظ أي كتاب PDF من المكتبة ليتم حفظه تلقائياً هنا للقراءة بدون إنترنت.'
+                  : language === 'am'
+                    ? 'ከቤተ-መጽሐፍት ውስጥ ማንኛውንም PDF ኪታብ ሲከፍቱ ወይም ሲያወርዱ እዚህ ያለ ኢንተርኔት ይቀመጣል።'
+                    : 'Open or save any Kitab PDF in the Library to read it anytime offline.'}
+              </Text>
+              <TouchableOpacity style={styles.browseBtn} onPress={() => setActiveTab('library')}>
+                <Text style={styles.browseBtnText}>{t.library}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            savedOfflinePdfs.map((pdf) => (
+              <View key={pdf.id} style={[styles.itemCard, isDark && styles.itemCardDark, isRTL && styles.rtlRow]}>
+                <TouchableOpacity
+                  style={[styles.itemPlayBtn, { backgroundColor: '#DC2626' }]}
+                  onPress={async () => {
+                    await openPdfWithExternalReader(pdf.pdf_url, getTitle(pdf), pdf.telegram_url);
+                    refreshOfflineStorage();
+                  }}
+                >
+                  <Ionicons name="document-text" size={20} color="#FFFFFF" />
+                </TouchableOpacity>
+
+                <View style={[styles.itemDetails, isRTL && { alignItems: 'flex-end' }]}>
+                  <Text style={[styles.itemTitle, isDark && styles.textLight]} numberOfLines={1}>
+                    {getTitle(pdf)}
+                  </Text>
+                  <Text style={[styles.itemMeta, isDark && styles.textMutedDark]}>
+                    📄 {pdf.size_mb} MB • Offline Ready
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={styles.deleteBtn}
+                  onPress={() => removeOfflinePdf(pdf.pdf_url, getTitle(pdf))}
+                >
+                  <Ionicons name="trash-outline" size={20} color="#94A3B8" />
+                </TouchableOpacity>
+              </View>
+            ))
+          )}
+        </View>
+      ) : (
+        <>
+          <Text style={[styles.sectionHeading, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}>
+            {t.downloads} ({downloadedLessons.length})
+          </Text>
+
+          {downloadedLessons.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Ionicons name="cloud-download-outline" size={64} color="#94A3B8" />
+              <Text style={[styles.emptyTitle, isDark && styles.textLight]}>{t.noDownloads}</Text>
+              <Text style={[styles.emptySubtitle, isDark && styles.textMutedDark]}>
+                {language === 'ar'
+                  ? 'حمّل الدروس من المكتبة للاستماع في أي وقت بدون إنترنت.'
+                  : language === 'am'
+                    ? 'ያለ ኢንተርኔት ለማዳመጥ ከቤተ-መጽሐፍት ወይም ከዋናው ገጽ ደርሶችን ያውርዱ።'
+                    : 'Download lessons from the library to listen anywhere without internet.'}
+              </Text>
+              <TouchableOpacity style={styles.browseBtn} onPress={() => setActiveTab('library')}>
+                <Text style={styles.browseBtnText}>{t.library}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            downloadedLessons.map((item) => {
+              const isCurrent = currentLesson?.id === item.id;
+              return (
+                <View
+                  key={item.id}
+                  style={[
+                    styles.itemCard,
+                    isDark && styles.itemCardDark,
+                    isCurrent && styles.itemCardCurrent,
+                    isRTL && styles.rtlRow,
+                  ]}
+                >
+                  <TouchableOpacity
+                    style={styles.itemPlayBtn}
+                    onPress={() => playLesson(item)}
+                  >
+                    <Ionicons
+                      name={isCurrent && isPlaying ? 'pause' : 'play'}
+                      size={20}
+                      color="#FFFFFF"
+                    />
+                  </TouchableOpacity>
+
+                  <View style={[styles.itemDetails, isRTL && { alignItems: 'flex-end' }]}>
+                    <Text
+                      style={[
+                        styles.itemTitle,
+                        isDark && styles.textLight,
+                        isCurrent && { color: '#0D9488' },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {getTitle(item)}
+                    </Text>
+                    <Text style={[styles.itemMeta, isDark && styles.textMutedDark]}>
+                      {item.speaker || item.scholar} • {item.size_mb || 2} MB • Offline Ready
+                    </Text>
+                  </View>
+
+                  <TouchableOpacity
+                    style={styles.deleteBtn}
+                    onPress={() => deleteDownload(item.id)}
+                  >
+                    <Ionicons name="trash-outline" size={20} color="#94A3B8" />
+                  </TouchableOpacity>
+                </View>
+              );
+            })
+          )}
+        </>
+      )}
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  containerDark: {
+    backgroundColor: '#0F172A',
+  },
+  content: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+  rtlRow: {
+    flexDirection: 'row-reverse',
+  },
+  storageCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 18,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  storageCardDark: {
+    backgroundColor: '#1E293B',
+    borderColor: '#334155',
+  },
+  storageTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  storageLabel: {
+    fontSize: 12,
+    color: '#64748B',
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  storageValue: {
+    fontSize: 28,
+    fontWeight: '900',
+    color: '#0D9488',
+  },
+  clearBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FEF2F2',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  clearBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#EF4444',
+  },
+  storageBarTrack: {
+    width: '100%',
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#F1F5F9',
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  storageBarFill: {
+    height: '100%',
+    backgroundColor: '#0D9488',
+  },
+  storageSubtext: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+  prefBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 12,
+  },
+  prefBannerDark: {
+    backgroundColor: '#1E293B',
+    borderColor: '#334155',
+  },
+  prefInfo: {
+    flex: 1,
+  },
+  prefTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  prefDesc: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+  togglePill: {
+    backgroundColor: '#F1F5F9',
+    paddingVertical: 4,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+  },
+  togglePillActive: {
+    backgroundColor: '#0D9488',
+  },
+  toggleText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  toggleTextActive: {
+    color: '#FFFFFF',
+  },
+  sectionHeading: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 12,
+  },
+  textLight: {
+    color: '#F8FAFC',
+  },
+  textMutedDark: {
+    color: '#94A3B8',
+  },
+  itemCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 12,
+  },
+  itemCardDark: {
+    backgroundColor: '#1E293B',
+    borderColor: '#334155',
+  },
+  itemCardCurrent: {
+    borderColor: '#0D9488',
+    backgroundColor: '#F0FDFA',
+  },
+  itemPlayBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#0D9488',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  itemDetails: {
+    flex: 1,
+  },
+  itemTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginBottom: 2,
+  },
+  itemMeta: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+  deleteBtn: {
+    padding: 8,
+  },
+  emptyState: {
+    alignItems: 'center',
+    paddingVertical: 48,
+    paddingHorizontal: 24,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 16,
+    marginBottom: 6,
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 20,
+  },
+  browseBtn: {
+    backgroundColor: '#0D9488',
+    paddingVertical: 10,
+    paddingHorizontal: 24,
+    borderRadius: 12,
+  },
+  browseBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  filterSection: {
+    marginBottom: 16,
+  },
+  filterScroll: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  filterChip: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  filterChipDark: {
+    backgroundColor: '#1E293B',
+    borderColor: '#334155',
+  },
+  filterChipActive: {
+    backgroundColor: '#0D9488',
+    borderColor: '#0D9488',
+  },
+  filterChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  filterChipTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  segmentBar: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 4,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 6,
+  },
+  segmentBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  segmentBtnActive: {
+    backgroundColor: '#0D9488',
+  },
+  segmentBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  segmentBtnTextActive: {
+    color: '#FFFFFF',
+  },
+});
