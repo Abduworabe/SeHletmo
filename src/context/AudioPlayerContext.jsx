@@ -1,9 +1,15 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import { AppState, Linking } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
+import { isRunningInExpoGo } from 'expo';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { useApp } from './AppContext';
 import { getLessonAudioUrl } from '../config/streamConfig';
 import { getLocalAudioUriIfExists } from '../utils/offlineStorage';
+
+// Android lock-screen controls require the AudioControlsService declared via app.json's
+// expo-audio config plugin, which is only compiled into development/production builds (not Expo Go).
+const supportsLockScreenControls = () =>
+  Platform.OS === 'ios' || (Platform.OS === 'android' && !isRunningInExpoGo());
 
 const AudioPlayerContext = createContext(null);
 
@@ -44,6 +50,7 @@ export const AudioPlayerProvider = ({ children }) => {
   const lastSavedSecondRef = useRef(-1);
   const didFinishCurrentTrackRef = useRef(false);
   const playNextPartRef = useRef(() => {});
+  const audioModeReadyRef = useRef(Promise.resolve());
 
   // Keep latest state in refs to avoid recreating playLesson on every tick/progress update
   const playbackPositionsRef = useRef(playbackPositions);
@@ -74,9 +81,9 @@ export const AudioPlayerProvider = ({ children }) => {
     positionSecRef.current = positionSec;
   }, [positionSec]);
 
-  // Configure background audio & exclusive lockscreen focus per Expo SDK 58
+  // Configure background audio & exclusive focus before any playback starts
   useEffect(() => {
-    (async () => {
+    const configure = async () => {
       try {
         await setAudioModeAsync({
           playsInSilentMode: true,
@@ -91,7 +98,8 @@ export const AudioPlayerProvider = ({ children }) => {
           // ignore on unsupported platforms
         }
       }
-    })();
+    };
+    audioModeReadyRef.current = configure();
   }, []);
 
   useEffect(() => {
@@ -114,7 +122,10 @@ export const AudioPlayerProvider = ({ children }) => {
     }
     if (playerRef.current) {
       try {
-        if (typeof playerRef.current.clearLockScreenControls === 'function') {
+        if (
+          supportsLockScreenControls() &&
+          typeof playerRef.current.clearLockScreenControls === 'function'
+        ) {
           playerRef.current.clearLockScreenControls();
         }
         playerRef.current.pause();
@@ -188,30 +199,34 @@ export const AudioPlayerProvider = ({ children }) => {
       }
 
       try {
+        await audioModeReadyRef.current;
+
         const player = createAudioPlayer(audioUrl, {
           updateInterval: 500,
           keepAudioSessionActive: true,
         });
         playerRef.current = player;
 
-        // Register Lock Screen controls for sustained Android/iOS background playback
-        try {
-          if (typeof player.setActiveForLockScreen === 'function') {
-            player.setActiveForLockScreen(
-              true,
-              {
-                title: lesson.title_am || lesson.title_ar || lesson.title_en || 'Islamic Lesson',
-                artist: lesson.speaker || 'Shaykh Abdulhamid Al-Latamiyy',
-                albumTitle: lesson.book_title || 'Shaykh Latamo Lessons (@abdulham)',
-              },
-              {
-                showSeekBackward: true,
-                showSeekForward: true,
-              }
-            );
+        // Register Lock Screen controls where native AudioControlsService / MediaSession is available
+        if (supportsLockScreenControls()) {
+          try {
+            if (typeof player.setActiveForLockScreen === 'function') {
+              player.setActiveForLockScreen(
+                true,
+                {
+                  title: lesson.title_am || lesson.title_ar || lesson.title_en || 'Islamic Lesson',
+                  artist: lesson.speaker || 'Shaykh Abdulhamid Al-Latamiyy',
+                  albumTitle: lesson.book_title || 'Shaykh Latamo Lessons (@abdulham)',
+                },
+                {
+                  showSeekBackward: true,
+                  showSeekForward: true,
+                }
+              );
+            }
+          } catch {
+            // Ignore lockscreen control registration failures on unsupported runtimes
           }
-        } catch {
-          // Lockscreen controls not supported on current runtime (e.g. web)
         }
 
         const sub = player.addListener('playbackStatusUpdate', (status) => {
@@ -499,7 +514,7 @@ export const AudioPlayerProvider = ({ children }) => {
   const openInTelegram = () => {
     if (!currentLesson) return;
     const msgId = currentLesson.telegram_msg_id || String(currentLesson.id || '').replace(/^(les_|fat_)/, '');
-    const tgUrl = `https://t.me/abdulham/${msgId || ''}`;
+    const tgUrl = currentLesson.telegram_url || `https://t.me/abdulham/${msgId || ''}`;
     Linking.openURL(tgUrl).catch((err) => console.log('Telegram open error:', err));
   };
 
