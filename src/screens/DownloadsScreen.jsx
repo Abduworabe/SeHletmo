@@ -16,8 +16,10 @@ export const DownloadsScreen = () => {
     fatwas,
     pdfs,
     downloadedIds,
+    downloadedSizeMap,
     deleteDownload,
     clearAllDownloads,
+    clearAllOfflinePdfs,
     totalStorageMB,
     isWifiOnly,
     setIsWifiOnly,
@@ -42,9 +44,12 @@ export const DownloadsScreen = () => {
     return true;
   });
 
-  const savedOfflinePdfs = (pdfs || []).filter((pdf) =>
-    isPdfOfflineSaved(pdf.pdf_url, pdf.title_am || pdf.title_en)
-  );
+  const savedOfflinePdfs = (pdfs || []).filter((pdf) => {
+    const saved = isPdfOfflineSaved(pdf.pdf_url, pdf.title_am || pdf.title_en);
+    if (!saved) return false;
+    if (selectedCatFilter) return pdf.categoryId === selectedCatFilter;
+    return true;
+  });
 
   const getTitle = (item) => {
     if (language === 'ar') return item.title_ar || item.question_ar;
@@ -52,13 +57,32 @@ export const DownloadsScreen = () => {
     return item.title_en || item.question_en;
   };
 
+  const getFormattedSize = (item) => {
+    const bytes = downloadedSizeMap?.[item.id];
+    if (bytes && bytes > 0) {
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+    return `${item.size_mb || 2} MB`;
+  };
+
   const handleClearAll = () => {
+    const isPdfMode = offlineTab === 'pdfs';
     Alert.alert(
       t.deleteAll,
-      'Are you sure you want to remove all offline downloaded audio files?',
+      isPdfMode
+        ? language === 'am'
+          ? 'ሁሉንም የወረዱ PDF ኪታቦችን ማጥፋት ይፈልጋሉ?'
+          : 'Remove all offline saved PDF books?'
+        : language === 'am'
+          ? 'ሁሉንም የወረዱ የድምፅ ደርሶችን ማጥፋት ይፈልጋሉ?'
+          : 'Are you sure you want to remove all offline downloaded audio files?',
       [
-        { text: 'Cancel', style: 'cancel' },
-        { text: t.deleteAll, style: 'destructive', onPress: clearAllDownloads },
+        { text: language === 'am' ? 'ተው' : 'Cancel', style: 'cancel' },
+        {
+          text: t.deleteAll,
+          style: 'destructive',
+          onPress: isPdfMode ? clearAllOfflinePdfs : clearAllDownloads,
+        },
       ]
     );
   };
@@ -80,7 +104,7 @@ export const DownloadsScreen = () => {
             </Text>
           </View>
 
-          {downloadedLessons.length > 0 && (
+          {(offlineTab === 'pdfs' ? savedOfflinePdfs.length > 0 : downloadedLessons.length > 0) && (
             <TouchableOpacity style={styles.clearBtn} onPress={handleClearAll}>
               <Ionicons name="trash-outline" size={16} color="#EF4444" />
               <Text style={styles.clearBtnText}>{t.deleteAll}</Text>
@@ -298,7 +322,7 @@ export const DownloadsScreen = () => {
                   style={[
                     styles.itemCard,
                     isDark && styles.itemCardDark,
-                    isCurrent && styles.itemCardCurrent,
+                    isCurrent && (isDark ? styles.itemCardCurrentDark : styles.itemCardCurrent),
                     isRTL && styles.rtlRow,
                   ]}
                 >
@@ -325,7 +349,7 @@ export const DownloadsScreen = () => {
                       {getTitle(item)}
                     </Text>
                     <Text style={[styles.itemMeta, isDark && styles.textMutedDark]}>
-                      {item.speaker || item.scholar} • {item.size_mb || 2} MB • Offline Ready
+                      {item.speaker || item.scholar} • {getFormattedSize(item)} • Offline ✓
                     </Text>
                   </View>
 
@@ -495,6 +519,10 @@ const styles = StyleSheet.create({
   itemCardCurrent: {
     borderColor: '#0D9488',
     backgroundColor: '#F0FDFA',
+  },
+  itemCardCurrentDark: {
+    borderColor: '#14B8A6',
+    backgroundColor: '#0F2926',
   },
   itemPlayBtn: {
     width: 38,

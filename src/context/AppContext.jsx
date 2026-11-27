@@ -10,6 +10,7 @@ import {
   scanOfflineAudioDirectory,
   downloadPdfToOfflineStorage,
   deleteOfflinePdfFile,
+  clearAllOfflinePdfFiles,
   scanOfflinePdfDirectory,
   buildPdfFilename,
   loadPersistedAppState,
@@ -124,6 +125,7 @@ export const AppProvider = ({ children }) => {
   );
   const [downloadProgress, setDownloadProgress] = useState({}); // { [lessonId]: 0..100 }
   const activeDownloadsRef = useRef(new Set());
+  const [activeSeriesDownloadId, setActiveSeriesDownloadId] = useState(null);
 
   const [savedPdfNames, setSavedPdfNames] = useState(
     () => new Set(initialHydration.pdfScan.savedNames)
@@ -132,6 +134,20 @@ export const AppProvider = ({ children }) => {
     () => initialHydration.pdfScan.totalBytes
   );
   const [downloadingPdfUrls, setDownloadingPdfUrls] = useState({});
+
+  const completedLessonIdsRef = useRef(completedLessonIds);
+  const listeningStatsRef = useRef(listeningStats);
+  const lessonsRef = useRef(lessons);
+  const userRef = useRef(user);
+  const userXPRef = useRef(userXP);
+  const unlockedAchievementIdsRef = useRef(unlockedAchievementIds);
+
+  useEffect(() => { completedLessonIdsRef.current = completedLessonIds; }, [completedLessonIds]);
+  useEffect(() => { listeningStatsRef.current = listeningStats; }, [listeningStats]);
+  useEffect(() => { lessonsRef.current = lessons; }, [lessons]);
+  useEffect(() => { userRef.current = user; }, [user]);
+  useEffect(() => { userXPRef.current = userXP; }, [userXP]);
+  useEffect(() => { unlockedAchievementIdsRef.current = unlockedAchievementIds; }, [unlockedAchievementIds]);
 
   // Favorites & History (FR-APP-42, FR-APP-43)
   const [favoriteIds, setFavoriteIds] = useState(
@@ -304,7 +320,19 @@ export const AppProvider = ({ children }) => {
         const { uri, sizeBytes } = await downloadLessonAudioToDisk(targetItem, (pct) => {
           setDownloadProgress((prev) => ({ ...prev, [lessonId]: pct }));
         });
-        setDownloadedIds((prev) => new Set(prev).add(lessonId));
+        setDownloadedIds((prev) => {
+          const next = new Set(prev).add(lessonId);
+          if (next.size >= 3 && !unlockedAchievementIdsRef.current.has('ach_download_3')) {
+            const ach = INITIAL_ACHIEVEMENTS.find((a) => a.id === 'ach_download_3');
+            unlockedAchievementIdsRef.current = new Set(unlockedAchievementIdsRef.current).add('ach_download_3');
+            setUnlockedAchievementIds(unlockedAchievementIdsRef.current);
+            if (ach) {
+              setRecentAchievementToast(ach);
+              setTimeout(() => setRecentAchievementToast(null), 4000);
+            }
+          }
+          return next;
+        });
         setDownloadedFileMap((prev) => ({ ...prev, [lessonId]: uri }));
         setDownloadedSizeMap((prev) => ({ ...prev, [lessonId]: sizeBytes }));
         setDownloadProgress((prev) => {
@@ -343,27 +371,57 @@ export const AppProvider = ({ children }) => {
   // Sequential queue for downloading an entire series cleanly
   const downloadWholeSeries = useCallback(
     async (seriesId) => {
+      if (activeSeriesDownloadId) return;
       const seriesLessons = (lessons || [])
         .filter((l) => l.seriesId === seriesId && !downloadedIds.has(l.id))
         .sort((a, b) => (a.part || 0) - (b.part || 0));
 
-      if (!seriesLessons.length) return;
-      for (const l of seriesLessons) {
-        const ok = await startDownload(l.id, { silent: true });
-        if (!ok) {
-          const online = await checkNetworkConnectivity();
-          if (!online) {
-            setIsOffline(true);
-            Alert.alert(
-              'Offline Mode',
-              'Series download paused because connection to the audio server was lost.'
-            );
-            break;
+      if (!seriesLessons.length) {
+        Alert.alert(
+          language === 'ar' ? 'جاهز للأوفلاين' : language === 'am' ? 'ሁሉም ወርዷል' : 'Already Offline',
+          language === 'ar'
+            ? 'جميع دروس هذه السلسلة محمّلة بالفعل على جهازك.'
+            : language === 'am'
+              ? 'በዚህ ኪታብ ውስጥ ያሉት ሁሉም ደርሶች ቀድመው በስልክዎ ላይ ወርደዋል።'
+              : 'All lessons in this series are already downloaded on your device.'
+        );
+        return;
+      }
+
+      setActiveSeriesDownloadId(seriesId);
+      let downloadedCount = 0;
+      try {
+        for (const l of seriesLessons) {
+          const ok = await startDownload(l.id, { silent: true });
+          if (ok) {
+            downloadedCount += 1;
+          } else {
+            const online = await checkNetworkConnectivity();
+            if (!online) {
+              setIsOffline(true);
+              Alert.alert(
+                'Offline Mode',
+                'Series download paused because connection to the audio server was lost.'
+              );
+              break;
+            }
           }
         }
+        if (downloadedCount > 0) {
+          setCurrentPushNotification({
+            topic: 'lessons',
+            title: language === 'am' ? 'የኪታቡ ደርሶች ወርደዋል ✓' : 'Series Downloaded ✓',
+            body:
+              language === 'am'
+                ? `${downloadedCount} ደርሶች ያለ ኢንተርኔት ለማዳመጥ ተቀምጠዋል።`
+                : `${downloadedCount} lessons saved for offline listening.`,
+          });
+        }
+      } finally {
+        setActiveSeriesDownloadId(null);
       }
     },
-    [lessons, downloadedIds, startDownload]
+    [lessons, downloadedIds, startDownload, activeSeriesDownloadId, language]
   );
 
   const clearAllDownloads = useCallback(() => {
@@ -372,6 +430,12 @@ export const AppProvider = ({ children }) => {
     setDownloadedFileMap({});
     setDownloadedSizeMap({});
     setDownloadProgress({});
+  }, []);
+
+  const clearAllOfflinePdfs = useCallback(() => {
+    clearAllOfflinePdfFiles();
+    setSavedPdfNames(new Set());
+    setOfflinePdfBytes(0);
   }, []);
 
   const isPdfOfflineSaved = useCallback(
@@ -543,104 +607,123 @@ export const AppProvider = ({ children }) => {
     setUser((prev) => ({ ...prev, dailyGoalMinutes: minutes }));
   };
 
-  const unlockAchievement = (achId) => {
-    if (!unlockedAchievementIds.has(achId)) {
-      const ach = INITIAL_ACHIEVEMENTS.find((a) => a.id === achId);
-      setUnlockedAchievementIds((prev) => new Set(prev).add(achId));
-      if (ach) {
-        setRecentAchievementToast(ach);
-        setTimeout(() => setRecentAchievementToast(null), 4000);
-      }
+  const unlockAchievement = useCallback((achId) => {
+    if (unlockedAchievementIdsRef.current.has(achId)) return;
+    const ach = INITIAL_ACHIEVEMENTS.find((a) => a.id === achId);
+    const next = new Set(unlockedAchievementIdsRef.current).add(achId);
+    unlockedAchievementIdsRef.current = next;
+    setUnlockedAchievementIds(next);
+    if (ach) {
+      setRecentAchievementToast(ach);
+      setTimeout(() => setRecentAchievementToast(null), 4000);
     }
-  };
+  }, []);
 
-  const addKnowledgeXP = (amount, reason = '') => {
-    setUserXP((prev) => {
-      const nextXP = prev + amount;
-      const oldRank = getStudentRank(prev);
-      const newRank = getStudentRank(nextXP);
-      if (newRank.level > oldRank.level) {
-        // Level up celebration!
-        triggerMockPush({
-          topic: 'lessons',
-          title: `ደረጃዎ ከፍ ብሏል! 🎖 (${newRank.name_am})`,
-          body: `እንኳን ደስ አለዎት! ${nextXP} ነጥብ በማግኘት አዲስ የዒልም ማዕረግ አግኝተዋል።`,
-        });
-      }
-      return nextXP;
-    });
-  };
+  const addKnowledgeXP = useCallback((amount) => {
+    const prev = userXPRef.current || 0;
+    const nextXP = prev + amount;
+    userXPRef.current = nextXP;
+    setUserXP(nextXP);
+    const oldRank = getStudentRank(prev);
+    const newRank = getStudentRank(nextXP);
+    if (newRank.level > oldRank.level) {
+      setCurrentPushNotification({
+        topic: 'lessons',
+        title: `ደረጃዎ ከፍ ብሏል! 🎖 (${newRank.name_am})`,
+        body: `እንኳን ደስ አለዎት! ${nextXP} ነጥብ በማግኘት አዲስ የዒልም ማዕረግ አግኝተዋል።`,
+      });
+    }
+  }, []);
 
-  const markLessonComplete = (lessonId) => {
-    setCompletedLessonIds((prev) => {
-      if (prev.has(lessonId)) return prev;
-      const next = new Set(prev).add(lessonId);
+  const markLessonComplete = useCallback(
+    (lessonId) => {
+      if (completedLessonIdsRef.current.has(lessonId)) return;
+      const next = new Set(completedLessonIdsRef.current).add(lessonId);
+      completedLessonIdsRef.current = next;
+      setCompletedLessonIds(next);
 
       unlockAchievement('ach_first_lesson');
-      if (next.size >= 5) {
+
+      const allLessons = lessonsRef.current || [];
+      const aqeedahCompleted = allLessons.filter(
+        (l) => l.categoryId === 'cat_aqeedah' && next.has(l.id)
+      ).length;
+      if (aqeedahCompleted >= 5) {
         unlockAchievement('ach_aqeedah_5');
       }
 
-      addKnowledgeXP(50, 'Lesson Completed');
+      const silteCompleted = allLessons.filter(
+        (l) => l.categoryId === 'cat_silte' && next.has(l.id)
+      ).length;
+      if (silteCompleted >= 2) {
+        unlockAchievement('ach_silte_dawa');
+      }
 
-      // Check series completion
-      const targetLesson = lessons.find((l) => l.id === lessonId);
+      addKnowledgeXP(50);
+
+      const targetLesson = allLessons.find((l) => l.id === lessonId);
       if (targetLesson && targetLesson.seriesId) {
-        const seriesLessons = lessons.filter((l) => l.seriesId === targetLesson.seriesId);
-        const allDone = seriesLessons.every((l) => l.id === lessonId || prev.has(l.id));
+        const seriesLessons = allLessons.filter((l) => l.seriesId === targetLesson.seriesId);
+        const allDone = seriesLessons.every((l) => next.has(l.id));
         if (allDone && seriesLessons.length > 0) {
           unlockAchievement('ach_series_1');
-          addKnowledgeXP(200, 'Complete Series Mastered');
-          triggerMockPush({
+          addKnowledgeXP(200);
+          setCurrentPushNotification({
             topic: 'lessons',
             title: 'ኪታብ አጠናቀቁ! 🏆',
-            body: `እንኳን ደስ አለዎት! ሙሉውን ተከታታይ ደርስ አጠናቀዋል። (+200 XP)`,
+            body: 'እንኳን ደስ አለዎት! ሙሉውን ተከታታይ ደርስ አጠናቀዋል። (+200 XP)',
           });
         }
       }
+    },
+    [unlockAchievement, addKnowledgeXP]
+  );
 
-      return next;
-    });
-  };
-
-  const toggleLessonComplete = (lessonId) => {
-    if (completedLessonIds.has(lessonId)) {
-      setCompletedLessonIds((prev) => {
-        const next = new Set(prev);
+  const toggleLessonComplete = useCallback(
+    (lessonId) => {
+      if (completedLessonIdsRef.current.has(lessonId)) {
+        const next = new Set(completedLessonIdsRef.current);
         next.delete(lessonId);
-        return next;
-      });
-    } else {
-      markLessonComplete(lessonId);
-    }
-  };
+        completedLessonIdsRef.current = next;
+        setCompletedLessonIds(next);
+      } else {
+        markLessonComplete(lessonId);
+      }
+    },
+    [markLessonComplete]
+  );
 
-  const addListeningMinutes = (mins = 1) => {
-    setListeningStats((prev) => {
+  const addListeningMinutes = useCallback(
+    (mins = 1) => {
+      const prev = listeningStatsRef.current;
       const newTotal = prev.totalMinutes + mins;
       const newToday = prev.todayMinutes + mins;
-      if (newTotal >= 300) unlockAchievement('ach_hours_5');
-
-      // Check daily goal milestone
-      const goal = user.dailyGoalMinutes || 30;
-      if (prev.todayMinutes < goal && newToday >= goal) {
-        triggerMockPush({
-          topic: 'lessons',
-          title: 'የዕለቱ ግብ ተጠናቋል! 🎉',
-          body: `የዛሬውን የ${goal} ደቂቃ የትምህርት ግብዎን በተሳካ ሁኔታ አጠናቀዋል! (+100 XP)`,
-        });
-        addKnowledgeXP(100, 'Daily Goal Reached');
-      }
-
-      return {
+      const updated = {
         ...prev,
         totalMinutes: newTotal,
         todayMinutes: newToday,
       };
-    });
+      listeningStatsRef.current = updated;
+      setListeningStats(updated);
 
-    addKnowledgeXP(mins * 2, 'Listening Time');
-  };
+      if (newTotal >= 300) {
+        unlockAchievement('ach_hours_5');
+      }
+
+      const goal = userRef.current?.dailyGoalMinutes || 30;
+      if (prev.todayMinutes < goal && newToday >= goal) {
+        setCurrentPushNotification({
+          topic: 'lessons',
+          title: 'የዕለቱ ግብ ተጠናቋል! 🎉',
+          body: `የዛሬውን የ${goal} ደቂቃ የትምህርት ግብዎን በተሳካ ሁኔታ አጠናቀዋል! (+100 XP)`,
+        });
+        addKnowledgeXP(100);
+      }
+
+      addKnowledgeXP(mins * 2);
+    },
+    [unlockAchievement, addKnowledgeXP]
+  );
 
   const getSeriesProgress = (seriesId) => {
     const seriesLessons = (lessons || []).filter((l) => l.seriesId === seriesId);
@@ -657,49 +740,45 @@ export const AppProvider = ({ children }) => {
   const addNewLessons = (newLessonsList) => {
     if (!newLessonsList || !newLessonsList.length) return 0;
 
-    let addedCount = 0;
-    setLessons((prevLessons) => {
-      const existingIds = new Set(prevLessons.map((l) => l.id));
-      const existingMsgIds = new Set(
-        prevLessons.map((l) => l.telegram_msg_id).filter(Boolean)
-      );
+    const currentLessons = lessonsRef.current || [];
+    const existingIds = new Set(currentLessons.map((l) => l.id));
+    const existingMsgIds = new Set(
+      currentLessons.map((l) => l.telegram_msg_id).filter(Boolean)
+    );
 
-      const uniqueNew = newLessonsList.filter(
-        (l) => !existingIds.has(l.id) && !existingMsgIds.has(l.telegram_msg_id)
-      );
+    const uniqueNew = newLessonsList.filter(
+      (l) => !existingIds.has(l.id) && !existingMsgIds.has(l.telegram_msg_id)
+    );
 
-      if (!uniqueNew.length) return prevLessons;
-      addedCount = uniqueNew.length;
+    if (!uniqueNew.length) return 0;
 
-      setSyncedLessons((prevSynced) => {
-        const seen = new Set(prevSynced.map((l) => l.id));
-        const toAdd = uniqueNew.filter((l) => !seen.has(l.id));
-        return toAdd.length ? [...toAdd, ...prevSynced] : prevSynced;
-      });
+    const mergedLessons = [...uniqueNew, ...currentLessons];
+    lessonsRef.current = mergedLessons;
+    setLessons(mergedLessons);
 
-      // Update category counts
-      setCategories((prevCats) =>
-        prevCats.map((cat) => {
-          const matchingAdded = uniqueNew.filter((l) => l.categoryId === cat.id).length;
-          return {
-            ...cat,
-            itemCount: (cat.itemCount || 0) + matchingAdded,
-          };
-        })
-      );
-
-      // Trigger notification for the latest lesson
-      const latest = uniqueNew[0];
-      triggerMockPush({
-        topic: 'lessons',
-        title: 'አዲስ ደርስ ተለቋል • New Lesson',
-        body: latest.title_am,
-      });
-
-      return [...uniqueNew, ...prevLessons];
+    setSyncedLessons((prevSynced) => {
+      const seen = new Set(prevSynced.map((l) => l.id));
+      const toAdd = uniqueNew.filter((l) => !seen.has(l.id));
+      return toAdd.length ? [...toAdd, ...prevSynced] : prevSynced;
     });
 
-    return addedCount;
+    setCategories((prevCats) =>
+      prevCats.map((cat) => {
+        const matchingAdded = uniqueNew.filter((l) => l.categoryId === cat.id).length;
+        return matchingAdded > 0
+          ? { ...cat, itemCount: (cat.itemCount || 0) + matchingAdded }
+          : cat;
+      })
+    );
+
+    const latest = uniqueNew[0];
+    triggerMockPush({
+      topic: 'lessons',
+      title: 'አዲስ ደርስ ተለቋል • New Lesson',
+      body: latest.title_am,
+    });
+
+    return uniqueNew.length;
   };
 
   const syncWithTelegram = async (manual = false) => {
@@ -807,11 +886,13 @@ export const AppProvider = ({ children }) => {
     downloadedFileMap,
     downloadedSizeMap,
     downloadProgress,
+    activeSeriesDownloadId,
     startDownload,
     toggleDownload,
     downloadWholeSeries,
     deleteDownload,
     clearAllDownloads,
+    clearAllOfflinePdfs,
     totalStorageMB,
     savedPdfNames,
     offlinePdfBytes,

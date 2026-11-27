@@ -8,6 +8,7 @@ import {
   ScrollView,
   SafeAreaView,
   Share,
+  TextInput,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
@@ -25,6 +26,7 @@ export const ProfileModal = ({ visible, onClose }) => {
     listeningStats,
     achievementsList,
     setDailyGoal,
+    updateUserProfile,
     series,
     getSeriesProgress,
     language,
@@ -35,6 +37,8 @@ export const ProfileModal = ({ visible, onClose }) => {
   const isDark = theme === 'dark';
   const [activeTab, setActiveTab] = useState('achievements'); // 'achievements' | 'series'
   const [showCertificate, setShowCertificate] = useState(false);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [draftName, setDraftName] = useState(user?.name || '');
 
   if (!visible) return null;
 
@@ -70,7 +74,7 @@ export const ProfileModal = ({ visible, onClose }) => {
     >
       <SafeAreaView style={[styles.container, isDark && styles.containerDark]}>
         {/* Top Header */}
-        <View style={[styles.header, isRTL && styles.rtlRow]}>
+        <View style={[styles.header, isDark && styles.headerDark, isRTL && styles.rtlRow]}>
           <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
             <Ionicons name="close" size={24} color={isDark ? '#F8FAFC' : '#0F172A'} />
           </TouchableOpacity>
@@ -90,22 +94,55 @@ export const ProfileModal = ({ visible, onClose }) => {
               </View>
 
               <View style={[styles.userInfo, isRTL && { alignItems: 'flex-end' }]}>
-                <View style={[styles.nameRow, isRTL && styles.rtlRow]}>
-                  <Text style={[styles.userName, isDark && styles.textLight]}>
-                    {user.name}
-                  </Text>
-                  <View style={styles.roleBadge}>
-                    <Text style={styles.roleBadgeText}>
-                      {user.isLoggedIn
-                        ? language === 'ar'
-                          ? 'طالب مسجل'
-                          : 'ቋሚ ተማሪ'
-                        : language === 'ar'
-                        ? 'ضيف'
-                        : 'እንግዳ'}
-                    </Text>
+                {isEditingName ? (
+                  <View style={styles.editNameRow}>
+                    <TextInput
+                      style={[styles.editNameInput, isDark && styles.textLight]}
+                      value={draftName}
+                      onChangeText={setDraftName}
+                      placeholder={language === 'am' ? 'ስምዎን ያስገቡ' : 'Enter name'}
+                      placeholderTextColor="#94A3B8"
+                      autoFocus
+                    />
+                    <TouchableOpacity
+                      style={styles.saveNameBtn}
+                      onPress={() => {
+                        if (draftName.trim()) {
+                          updateUserProfile({ name: draftName.trim() });
+                        }
+                        setIsEditingName(false);
+                      }}
+                    >
+                      <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+                    </TouchableOpacity>
                   </View>
-                </View>
+                ) : (
+                  <View style={[styles.nameRow, isRTL && styles.rtlRow]}>
+                    <Text style={[styles.userName, isDark && styles.textLight]} numberOfLines={1}>
+                      {user.name}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setDraftName(user.name);
+                        setIsEditingName(true);
+                      }}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    >
+                      <Ionicons name="create-outline" size={15} color="#0D9488" />
+                    </TouchableOpacity>
+                    <View style={styles.roleBadge}>
+                      <Text style={styles.roleBadgeText}>
+                        {user.isLoggedIn
+                          ? language === 'ar'
+                            ? 'طالب مسجل'
+                            : 'ቋሚ ተማሪ'
+                          : language === 'ar'
+                            ? 'ضيف'
+                            : 'እንግዳ'}
+                      </Text>
+                    </View>
+                  </View>
+                )}
 
                 <Text style={[styles.userEmail, isDark && styles.textMutedDark]}>
                   {user.email || (language === 'ar' ? 'حساب محلي بدون مزامنة' : 'ያልተመዘገበ አካውንት')}
@@ -370,51 +407,53 @@ export const ProfileModal = ({ visible, onClose }) => {
           {/* Section B: Series Progress Tracker */}
           {activeTab === 'series' && (
             <View style={styles.seriesProgressList}>
-              {series.slice(0, 10).map((s) => {
-                const prog = getSeriesProgress(s.id);
-                const sTitle =
-                  language === 'ar' ? s.title_ar : language === 'am' ? s.title_am : s.title_en;
+              {[...series]
+                .sort((a, b) => getSeriesProgress(b.id).completed - getSeriesProgress(a.id).completed)
+                .map((s) => {
+                  const prog = getSeriesProgress(s.id);
+                  const sTitle =
+                    language === 'ar' ? s.title_ar : language === 'am' ? s.title_am : s.title_en;
 
-                return (
-                  <View
-                    key={s.id}
-                    style={[styles.seriesProgCard, isDark && styles.seriesProgCardDark]}
-                  >
-                    <View style={[styles.seriesProgHeader, isRTL && styles.rtlRow]}>
-                      <View style={{ flex: 1 }}>
-                        <Text
-                          style={[styles.seriesProgTitle, isDark && styles.textLight]}
-                          numberOfLines={1}
-                        >
-                          {sTitle}
-                        </Text>
-                        <Text style={[styles.seriesProgAuthor, isDark && styles.textMutedDark]}>
-                          {s.author}
-                        </Text>
-                      </View>
-                      <Text style={styles.seriesProgPercent}>{prog.percent}%</Text>
-                    </View>
-
-                    <View style={styles.seriesProgBarBg}>
-                      <View style={[styles.seriesProgBarFill, { width: `${prog.percent}%` }]} />
-                    </View>
-
-                    <View style={[styles.seriesProgFooter, isRTL && styles.rtlRow]}>
-                      <Text style={[styles.seriesProgCount, isDark && styles.textMutedDark]}>
-                        {prog.completed} / {prog.total} {language === 'ar' ? 'دروس مكتملة' : 'ደርሶች ተጠናቀዋል'}
-                      </Text>
-                      {prog.percent === 100 && (
-                        <View style={styles.completedPill}>
-                          <Ionicons name="shield-checkmark" size={12} color="#047857" />
-                          <Text style={styles.completedPillText}>
-                            {language === 'ar' ? 'مكتمل' : 'ተጠናቋል'}
+                  return (
+                    <View
+                      key={s.id}
+                      style={[styles.seriesProgCard, isDark && styles.seriesProgCardDark]}
+                    >
+                      <View style={[styles.seriesProgHeader, isRTL && styles.rtlRow]}>
+                        <View style={{ flex: 1 }}>
+                          <Text
+                            style={[styles.seriesProgTitle, isDark && styles.textLight]}
+                            numberOfLines={1}
+                          >
+                            {sTitle}
+                          </Text>
+                          <Text style={[styles.seriesProgAuthor, isDark && styles.textMutedDark]}>
+                            {s.author}
                           </Text>
                         </View>
-                      )}
+                        <Text style={styles.seriesProgPercent}>{prog.percent}%</Text>
+                      </View>
+
+                      <View style={styles.seriesProgBarBg}>
+                        <View style={[styles.seriesProgBarFill, { width: `${prog.percent}%` }]} />
+                      </View>
+
+                      <View style={[styles.seriesProgFooter, isRTL && styles.rtlRow]}>
+                        <Text style={[styles.seriesProgCount, isDark && styles.textMutedDark]}>
+                          {prog.completed} / {prog.total} {language === 'ar' ? 'دروس مكتملة' : 'ደርሶች ተጠናቀዋል'}
+                        </Text>
+                        {prog.percent === 100 && (
+                          <View style={styles.completedPill}>
+                            <Ionicons name="shield-checkmark" size={12} color="#047857" />
+                            <Text style={styles.completedPillText}>
+                              {language === 'ar' ? 'مكتمل' : 'ተጠናቋል'}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
                     </View>
-                  </View>
-                );
-              })}
+                  );
+                })}
             </View>
           )}
         </ScrollView>
@@ -439,32 +478,44 @@ export const ProfileModal = ({ visible, onClose }) => {
                   </TouchableOpacity>
 
                   {/* Bismillah Header */}
-                  <Text style={styles.certBismillah}>
+                  <Text style={[styles.certBismillah, isDark && { color: '#FDE68A' }]}>
                     بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
                   </Text>
                   <Text style={styles.certCenterName}>
                     የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ የትምህርት ማዕከል
                   </Text>
-                  <Text style={styles.certArabicCenter}>
+                  <Text style={[styles.certArabicCenter, isDark && { color: '#5EEAD4' }]}>
                     مركز الشيخ عبد الحميد اللتمي للدروس العلمية
                   </Text>
 
                   <View style={styles.certDivider} />
 
-                  <Text style={styles.certMainTitle}>
-                    የተሳትፎና የትምህርት ማጠናቀቂያ የምስክር ወረቀት
+                  <Text style={[styles.certMainTitle, isDark && { color: '#FDE68A' }]}>
+                    {language === 'ar'
+                      ? 'شهادة حضور ومواظبة علمية'
+                      : language === 'en'
+                        ? 'Certificate of Islamic Study'
+                        : 'የተሳትፎና የትምህርት ማጠናቀቂያ የምስክር ወረቀት'}
                   </Text>
                   <Text style={styles.certArabicTitle}>
                     شهادة حضور ومواظبة علمية
                   </Text>
 
-                  <Text style={styles.certPresentedTo}>
-                    ይህ የምስክር ወረቀት የተበረከተው ለተማሪ፦
+                  <Text style={[styles.certPresentedTo, isDark && styles.textMutedDark]}>
+                    {language === 'ar'
+                      ? 'تُمنح هذه الشهادة لطالب العلم:'
+                      : language === 'en'
+                        ? 'Presented to Student of Knowledge:'
+                        : 'ይህ የምስክር ወረቀት የተበረከተው ለተማሪ፦'}
                   </Text>
-                  <Text style={styles.certStudentName}>{user.name}</Text>
+                  <Text style={[styles.certStudentName, isDark && styles.textLight]}>{user.name}</Text>
 
-                  <Text style={styles.certBody}>
-                    በመርከዙ የተሰጡ የተውሒድ፣ የዐቂዳ፣ የፊቅህና የሐዲስ ደርሶችን በታማኝነትና በጽናት ለ{totalHours} ሰዓታት ({listeningStats.totalMinutes} ደቂቃ) በማዳመጥና {completedLessonIds.size} ደርሶችን በማጠናቀቅ የ「{currentRank.name_am}」የዒልም ማዕረግ በማግኘታቸው ይህ ይፋዊ ምስክር ወረቀት ተበርክቷል።
+                  <Text style={[styles.certBody, isDark && styles.textMutedDark]}>
+                    {language === 'ar'
+                      ? `لمثابرته في الاستماع للدروس العلمية بواقع ${totalHours} ساعة (${listeningStats.totalMinutes} دقيقة) وإتمام ${completedLessonIds.size} درساً، مع نيل مرتبة «${currentRank.name_ar}».`
+                      : language === 'en'
+                        ? `For dedicated study of authentic Tawheed, Aqeedah, Fiqh & Hadith lessons totaling ${totalHours} hours (${listeningStats.totalMinutes} min) and completing ${completedLessonIds.size} lessons (${currentRank.name_en}).`
+                        : `በመርከዙ የተሰጡ የተውሒድ፣ የዐቂዳ፣ የፊቅህና የሐዲስ ደርሶችን በታማኝነትና በጽናት ለ${totalHours} ሰዓታት (${listeningStats.totalMinutes} ደቂቃ) በማዳመጥና ${completedLessonIds.size} ደርሶችን በማጠናቀቅ የ「${currentRank.name_am}」የዒልም ማዕረግ በማግኘታቸው ይህ ይፋዊ ምስክር ወረቀት ተበርክቷል።`}
                   </Text>
 
                   {/* Golden Seal & Rank */}
@@ -518,6 +569,31 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
     backgroundColor: '#FFFFFF',
+  },
+  headerDark: {
+    backgroundColor: '#0F172A',
+    borderBottomColor: '#1E293B',
+  },
+  editNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
+  },
+  editNameInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: '#0D9488',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    fontSize: 14,
+    color: '#0F172A',
+  },
+  saveNameBtn: {
+    backgroundColor: '#0D9488',
+    padding: 6,
+    borderRadius: 8,
   },
   headerTitle: {
     fontSize: 16,

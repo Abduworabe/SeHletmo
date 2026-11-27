@@ -1,12 +1,14 @@
 import json
 import re
 import os
+import struct
+import zipfile
 
 RESULT_JSON = r'C:\Users\STUDENT\Downloads\Telegram Desktop\ChatExport_2026-11-23\result.json'
 FILES_DIR = r'C:\Users\STUDENT\Downloads\Telegram Desktop\ChatExport_2026-11-23\files'
 PROXY_BASE = 'http://10.144.58.157:8000'
 
-AUDIO_EXTS = ('.mp3', '.m4a', '.ogg', '.opus', '.amr', '.wav', '.aac')
+AUDIO_EXTS = ('.mp3', '.m4a', '.ogg', '.opus', '.amr', '.wav', '.aac', '.3gpp')
 
 def is_audio_msg(m):
     media = (m.get('media_type') or '').lower()
@@ -59,6 +61,63 @@ def guess_pdf_category(fname, text):
         return 'cat_manhaj'
     return 'cat_aqeedah'
 
+PDF_TITLE_OVERRIDES = {
+    2887: 'ኣላኡሏህ ፊ መካነቲ «ላ ኢላሀ ኢለሏህ» (ኪታብ PDF)',
+    2809: 'አል-ሐቁል አውከድ ዐላ ጀሚዒል ዒባድ (ኪታብ PDF)',
+    2725: 'አል-በራሂን አል-ዐቲዳህ ፊ ከሽፊ አሕዋሊ ዐሊዪል ሐለቢ (PDF)',
+    2671: 'ሓዲል አርዋሕ ኢላ ቢላዲል አፍራሕ — ኢብኑል ቀይም (PDF)',
+    2518: 'አድ-ዱሩሱል ሙሂማህ ሊዓመቲል ኡማህ — ሸይኽ ኢብኑ ባዝ (PDF)',
+    2478: 'አን-ነሲሐቱል ዐጢራህ — ወርቃማ ምክር (PDF)',
+    2460: 'የሙሐረም ወርና የዓሹራ ፆም ትሩፋቶች (PDF)',
+    2402: 'ፈስሉን ፊ ሀድዪሂ ﷺ ፊል ኢዕቲካፍ — የኢዕቲካፍ መመሪያ (PDF)',
+    2399: 'ተፍሲር ኸዋቲሚ ሱረቲል በቀራህ — ኢብኑ ተይሚያህ (PDF)',
+    2394: 'መዋዒዙ ረመዷኒያህ (ክፍል 1፣ 2 እና 3 PDF)',
+    2388: 'ወዟኢፉ ሸህሪ ረመዷን — የረመዷን ተግባራት (PDF)',
+    2317: 'ሑክሙል ኢሕቲፋሊ ቢልመውሊድ — ሸይኽ ኢብኑ ባዝ (PDF)',
+    1800: 'ኢዕላሙድ ዱዓት ቢሲማቲል ሙመይዓቲ ወል-ሐዳዲያህ (PDF)',
+    1615: 'አል-ቀውሉል ሙፊድ ዐላ ኪታቢት ተውሒድ — ኢብኑ ዑሠይሚን (PDF)',
+    1594: 'መትኑ አል-ኡርጁዘቱል ሚኢያህ (የነቢዩ ﷺ ታሪክ PDF)',
+    1587: 'የተወቀሰው የጃሂሊያህ ዘረኝነት (PDF)',
+    1569: 'መንዙመቱ ሱለም አል-ውሱል — ሐፊዝ አል-ሐከሚይ (PDF)',
+    1496: 'ሰዒድ ሙሳ አል-ሙመዪዕ (የሱና ዓሊሞችን የሚተቸው — ረድ PDF)',
+    1491: 'ለሐጅና ዑምራ ፈላጊዎች ግልፅ ጎዳና — ሸይኽ ኢብኑ ዑሠይሚን (PDF)',
+    1490: 'መጃሊሱ ረመዷኒያህ (ክፍል 4 — ሰሑርና ኢፍጧር PDF)',
+    1489: 'መጃሊሱ ረመዷኒያህ (ክፍል 3 — የፆም ኒያ PDF)',
+    1488: 'መጃሊሱ ረመዷኒያህ (ክፍል 2 — ረመዷን PDF)',
+    1487: 'መጃሊሱ ረመዷኒያህ (ክፍል 5 — ፆም አፍራሾች PDF)',
+    1476: 'መጃሊሱ ረመዷኒያህ (ክፍል 1 — መግቢያ PDF)',
+    1440: 'ኢፍቲራኣቱል ሙመይዓቲል ጁዱድ (ኢብኑ ሙነወርና ኸድር ከሚሴ PDF)',
+    1435: 'ሲያነቱ ሰለፊይ ሚን ወስወሰቲ ዐሊዪል ሐለቢ — ዶ/ር ባዝሙል (PDF)',
+    1403: 'ተሕዚሩስ-ሰለፍ ሚን ሙናዘረቲ አህሊል ቢደዕ (PDF)',
+    1380: 'ዛከ ሸህሩን የግፉሉ ፊሂን-ናስ (የሸዕባን ወር ትምህርት PDF)',
+    1378: 'አርበዒን አል–ለተሚይያህ ፊል ዐቃኢድ ወል መናሂጅ (Black PDF)',
+    1377: 'አርበዒን አል–ለተሚይያህ ፊል ዐቃኢድ ወል መናሂጅ (PDF)',
+    1325: 'አል-ሙመይዓቱ ወመሳኢሉል ኢጅቲሃድ (PDF)',
+    1321: 'ከሽፉ ሙራወጋቲ ኸድር ከሚሴ (ረድ PDF)',
+    1293: 'ተልቢሳቱ ኸድር ብን አሕመድ አል-ጀዲዳህ (PDF)',
+    1263: 'ፈህሙስ-ሰሓባህ (ረድ ዐላ ሙስጠፋ ሙሐመድ PDF)',
+    1152: 'አል-ጀሃላቱል ጀዲዳህ ሊሙሐመድ ብን ሰዒድ (PDF)',
+    1117: 'አር-ረዱ ዐላ ኸድር አል-ሙመዪዕ ፊ ዒልሚል ሐዲሥ (PDF)',
+    1105: 'ቡሉጉል መራም ሸርሕ — መስኩል ከላም (ሐዲሥ 1-150 PDF)',
+    1088: 'ሸርሑ ከሽፉ ሹቡሃት ወል-ኡሱሉስ-ሲታህ (PDF)',
+    1080: 'አህባሹ አቡበከር ሱለይማን ለቀጠፈው ቅጥፈት የተሰጠ ረድ (PDF)',
+    1069: 'ከሽፉ ተልቢሳቲ ሙሐመድ ሰዒድ ፊል ጀርሕ አል-ሙፈሰር (PDF)',
+    1065: 'አት-ተሕዚሩሽ-ሸዲድ ሚነል ሙለቢስ ሙሐመድ ሰዒድ (PDF)',
+    1023: 'አል-አጅዊበቱ ዐላ አስኢለቲ ሙሐመድ ሰዒድ (PDF)',
+    1008: 'አር-ረዱ ዐላ ሙሐመድ ሰዒድ — የጀርሕና ተዕዲል ምላሽ (PDF)',
+    987: 'አር-ረዱ ዐላ ኸድር ፊል ጀርሕ አል-ሙፈሰር (PDF)',
+    924: 'የዓቂዳ ምንጮቻችን — ሸይኽ ሷሊሕ አል-ፈውዛን (PDF)',
+}
+
+def extract_clean_pdf_title(mid, fname, text):
+    if mid in PDF_TITLE_OVERRIDES:
+        return PDF_TITLE_OVERRIDES[mid]
+    for line in text.split('\n'):
+        cl = re.sub(r'[📖📜🔖📚📠📇📃🌐📌👉⤵️➘⬇️✅☑️▬▱♦️✍️✍🏻#\-\*_]+', '', line).strip()
+        if len(cl) >= 6 and not cl.lower().startswith(('http', 't.me', 'አዲስ', 'ተለቀቀ', 'ወሳኝ', 'በታላቁ', 'በቻልነው', 'ken ', 'كن ')):
+            return re.sub(r'\.pdf$', '', cl, flags=re.I).strip()[:90]
+    return os.path.splitext(fname)[0].replace('_', ' ')[:90]
+
 # Index all PDFs present on disk
 pdf_catalog = {}
 pdf_by_msg_id = {}
@@ -74,17 +133,16 @@ for m in messages:
             if isinstance(text, list):
                 text = "".join([x if isinstance(x, str) else x.get('text', '') for x in text])
             text = text.strip()
-            raw_title = text.split('\n')[0].replace('📖', '').replace('📍', '').replace('#', '').strip() if text else ''
-            clean_title = raw_title if len(raw_title) > 3 and not raw_title.startswith('http') else os.path.splitext(fname)[0].replace('_', ' ')
+            clean_title = extract_clean_pdf_title(mid, fname, text)
             size_mb = round(os.path.getsize(disk_p) / (1024 * 1024), 1)
             info = {
                 'id': f"pdf_{mid}",
                 'msg_id': mid,
                 'telegram_msg_id': mid,
                 'filename': fname,
-                'title_am': clean_title[:90],
-                'title_ar': clean_title[:90],
-                'title_en': clean_title[:90],
+                'title_am': clean_title,
+                'title_ar': clean_title,
+                'title_en': clean_title,
                 'description': text[:350] if text else clean_title,
                 'categoryId': guess_pdf_category(fname, text),
                 'pdf_url': f"{PROXY_BASE}/pdf?msg_id={mid}",
@@ -98,6 +156,183 @@ for m in messages:
 
 pdfs_list.sort(key=lambda x: x['msg_id'], reverse=True)
 print(f"Indexed {len(pdf_catalog)} local PDF files.")
+
+# Full Quran Tafsir Part 1 (tefsir01abdulhamid (1).apk): Mushaf PDFs + 98 AMR lessons
+TEFSIR_APK1_PATH = os.path.join(FILES_DIR, 'tefsir01abdulhamid (1).apk')
+SURAH_MUSHAF_SPECS = [
+    {
+        'pdf_mid': 91001,
+        'series_id': 'ser_tafsir_s01_fatihah',
+        'filename': 'ተፍሲር_01_ሱረቱል_ፋቲሓ_ሙስሐፍ.pdf',
+        'title_am': 'ሙስሐፍ ለተፍሲር — 001. ሱረቱል ፋቲሓ (ገጽ 1)',
+        'title_ar': 'مصحف التفسير — سورة الفاتحة (ص ١)',
+        'title_en': 'Tafsir Mushaf — 001. Al-Fatihah (Page 1)',
+        'surah_am': 'ሱረቱል ፋቲሓ',
+        'surah_ar': 'سورة الفاتحة',
+        'surah_en': 'Surah Al-Fatihah',
+        'pages': [1],
+        'track_range': (1, 1),
+    },
+    {
+        'pdf_mid': 91002,
+        'series_id': 'ser_tafsir_s02_baqarah',
+        'filename': 'ተፍሲር_02_ሱረቱል_በቀራህ_ሙስሐፍ.pdf',
+        'title_am': 'ሙስሐፍ ለተፍሲር — 002. ሱረቱል በቀራህ (ገጽ 2–49)',
+        'title_ar': 'مصحف التفسير — سورة البقرة (ص ٢–٤٩)',
+        'title_en': 'Tafsir Mushaf — 002. Al-Baqarah (Pages 2–49)',
+        'surah_am': 'ሱረቱል በቀራህ',
+        'surah_ar': 'سورة البقرة',
+        'surah_en': 'Surah Al-Baqarah',
+        'pages': list(range(2, 50)),
+        'track_range': (2, 35),
+    },
+    {
+        'pdf_mid': 91003,
+        'series_id': 'ser_tafsir_s03_imran',
+        'filename': 'ተፍሲር_03_ሱረቱ_አሊ_ዒምራን_ሙስሐፍ.pdf',
+        'title_am': 'ሙስሐፍ ለተፍሲር — 003. ሱረቱ አሊ-ዒምራን (ገጽ 50–76)',
+        'title_ar': 'مصحف التفسير — سورة آل عمران (ص ٥٠–٧٦)',
+        'title_en': "Tafsir Mushaf — 003. Ali 'Imran (Pages 50–76)",
+        'surah_am': 'ሱረቱ አሊ-ዒምራን',
+        'surah_ar': 'سورة آل عمران',
+        'surah_en': "Surah Ali 'Imran",
+        'pages': list(range(50, 77)),
+        'track_range': (36, 51),
+    },
+    {
+        'pdf_mid': 91004,
+        'series_id': 'ser_tafsir_s04_nisa',
+        'filename': 'ተፍሲር_04_ሱረቱ_አን_ኒሳእ_ሙስሐፍ.pdf',
+        'title_am': 'ሙስሐፍ ለተፍሲር — 004. ሱረቱ አን-ኒሳእ (ገጽ 77–106)',
+        'title_ar': 'مصحف التفسير — سورة النساء (ص ٧٧–١٠٦)',
+        'title_en': 'Tafsir Mushaf — 004. An-Nisa (Pages 77–106)',
+        'surah_am': 'ሱረቱ አን-ኒሳእ',
+        'surah_ar': 'سورة النساء',
+        'surah_en': 'Surah An-Nisa',
+        'pages': list(range(77, 107)),
+        'track_range': (52, 65),
+    },
+    {
+        'pdf_mid': 91005,
+        'series_id': 'ser_tafsir_s05_maidah',
+        'filename': 'ተፍሲር_05_ሱረቱል_ማኢዳህ_ሙስሐፍ.pdf',
+        'title_am': 'ሙስሐፍ ለተፍሲር — 005. ሱረቱል ማኢዳህ (ገጽ 106–127)',
+        'title_ar': 'مصحف التفسير — سورة المائدة (ص ١٠٦–١٢٧)',
+        'title_en': "Tafsir Mushaf — 005. Al-Ma'idah (Pages 106–127)",
+        'surah_am': 'ሱረቱል ማኢዳህ',
+        'surah_ar': 'سورة المائدة',
+        'surah_en': "Surah Al-Ma'idah",
+        'pages': list(range(106, 128)),
+        'track_range': (66, 85),
+    },
+    {
+        'pdf_mid': 91006,
+        'series_id': 'ser_tafsir_s06_anam',
+        'filename': 'ተፍሲር_06_ሱረቱል_አንዓም_ሙስሐፍ.pdf',
+        'title_am': 'ሙስሐፍ ለተፍሲር — 006. ሱረቱል አንዓም (ገጽ 128–150)',
+        'title_ar': 'مصحف التفسير — سورة الأنعام (ص ١٢٨–١٥٠)',
+        'title_en': "Tafsir Mushaf — 006. Al-An'am (Pages 128–150)",
+        'surah_am': 'ሱረቱል አንዓም',
+        'surah_ar': 'سورة الأنعام',
+        'surah_en': "Surah Al-An'am",
+        'pages': list(range(128, 151)),
+        'track_range': (86, 98),
+    },
+]
+
+def _parse_png_for_pdf(png_bytes):
+    pos = 8
+    w = h = 0
+    plte = b''
+    idat_parts = []
+    while pos < len(png_bytes):
+        length, ctype = struct.unpack('>I4s', png_bytes[pos:pos+8])
+        chunk = png_bytes[pos+8:pos+8+length]
+        if ctype == b'IHDR':
+            w, h, _, _, _, _, _ = struct.unpack('>IIBBBBB', chunk)
+        elif ctype == b'PLTE':
+            plte = chunk
+        elif ctype == b'IDAT':
+            idat_parts.append(chunk)
+        elif ctype == b'IEND':
+            break
+        pos += 12 + length
+    return w, h, plte, b''.join(idat_parts)
+
+def _build_mushaf_pdf(apk_zip, page_nums, out_path):
+    objs = []
+    def add_obj(body_bytes):
+        objs.append(body_bytes)
+        return len(objs)
+
+    catalog_id = add_obj(b'')
+    pages_id = add_obj(b'')
+    page_ids = []
+    for pnum in page_nums:
+        png_bytes = apk_zip.read(f'res/drawable-xhdpi-v4/a{pnum:03d}.png')
+        w, h, plte, idat = _parse_png_for_pdf(png_bytes)
+        ncolors = (len(plte) // 3) - 1
+        img_dict = (
+            f"<< /Type /XObject /Subtype /Image /Width {w} /Height {h} "
+            f"/ColorSpace [/Indexed /DeviceRGB {ncolors} <{plte.hex()}>] "
+            f"/BitsPerComponent 8 /Filter /FlateDecode "
+            f"/DecodeParms << /Predictor 15 /Colors 1 /BitsPerComponent 8 /Columns {w} >> "
+            f"/Length {len(idat)} >>\nstream\n"
+        ).encode('ascii') + idat + b"\nendstream"
+        img_id = add_obj(img_dict)
+        cs = f"q\n{w} 0 0 {h} 0 0 cm\n/Im1 Do\nQ\n".encode('ascii')
+        cont_id = add_obj(f"<< /Length {len(cs)} >>\nstream\n".encode('ascii') + cs + b"endstream")
+        page_dict = (
+            f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 {w} {h}] "
+            f"/Resources << /XObject << /Im1 {img_id} 0 R >> >> /Contents {cont_id} 0 R >>"
+        ).encode('ascii')
+        page_ids.append(add_obj(page_dict))
+
+    kids_str = ' '.join(f"{pid} 0 R" for pid in page_ids)
+    objs[catalog_id - 1] = f"<< /Type /Catalog /Pages {pages_id} 0 R >>".encode('ascii')
+    objs[pages_id - 1] = f"<< /Type /Pages /Kids [ {kids_str} ] /Count {len(page_ids)} >>".encode('ascii')
+
+    buf = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = []
+    for idx, body in enumerate(objs, 1):
+        offsets.append(len(buf))
+        buf.extend(f"{idx} 0 obj\n".encode('ascii'))
+        buf.extend(body)
+        buf.extend(b"\nendobj\n")
+    xref_pos = len(buf)
+    buf.extend(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode('ascii'))
+    for off in offsets:
+        buf.extend(f"{off:010d} 00000 n \n".encode('ascii'))
+    buf.extend(f"trailer\n<< /Size {len(objs) + 1} /Root {catalog_id} 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode('ascii'))
+    with open(out_path, 'wb') as out_f:
+        out_f.write(buf)
+
+if os.path.exists(TEFSIR_APK1_PATH):
+    with zipfile.ZipFile(TEFSIR_APK1_PATH, 'r') as zf:
+        for spec in SURAH_MUSHAF_SPECS:
+            out_pdf = os.path.join(FILES_DIR, spec['filename'])
+            _build_mushaf_pdf(zf, spec['pages'], out_pdf)
+            sz_mb = round(os.path.getsize(out_pdf) / (1024 * 1024), 1)
+            info = {
+                'id': f"pdf_{spec['pdf_mid']}",
+                'msg_id': spec['pdf_mid'],
+                'telegram_msg_id': spec['pdf_mid'],
+                'filename': spec['filename'],
+                'title_am': spec['title_am'],
+                'title_ar': spec['title_ar'],
+                'title_en': spec['title_en'],
+                'description': f"{spec['title_am']} — ከሸይኽ ዐብዱልሐሚድ አል–ለተሚይ ሙሉ የቁርአን ተፍሲር ክፍል 1 ጋር የሚቀራ ሙስሐፍ።",
+                'categoryId': 'cat_tafsir',
+                'pdf_url': f"{PROXY_BASE}/pdf?msg_id={spec['pdf_mid']}",
+                'telegram_url': "https://t.me/abdulham/1497",
+                'size_mb': sz_mb or 0.2,
+                'date': '2022-04-07'
+            }
+            pdf_catalog[spec['filename']] = info
+            pdf_by_msg_id[spec['pdf_mid']] = info
+            pdfs_list.append(info)
+    pdfs_list.sort(key=lambda x: x['msg_id'], reverse=True)
+    print(f"Prepared 6 Surah Mushaf PDFs for Full Quran Tafsir Part 1.")
 
 # Genuine classical book & curated series
 GENUINE_SERIES = [
@@ -124,6 +359,78 @@ GENUINE_SERIES = [
         'pdf_filename': 'الحقِّ الأوكد عَلى جَميعِ العباد.pdf',
         'book_title': 'كتاب الحق الأوكد على جميع العباد',
         'cover_key': 'haqq_awkad',
+    },
+    {
+        'id': 'ser_tafsir_s01_fatihah',
+        'categoryId': 'cat_tafsir',
+        'title_am': 'ሙሉ ተፍሲር 001 ፦ ሱረቱል ፋቲሓ (الفاتحة)',
+        'title_ar': 'تفسير القرآن الكامل — ٠٠١. سورة الفاتحة',
+        'title_en': 'Full Quran Tafsir — 001. Surah Al-Fatihah',
+        'short_title': 'ሱረቱል ፋቲሓ',
+        'author': 'فضيلة الشيخ عبد الحميد اللتمي حفظه الله',
+        'pdf_filename': 'ተፍሲር_01_ሱረቱል_ፋቲሓ_ሙስሐፍ.pdf',
+        'book_title': 'المصحف الشريف — سورة الفاتحة (ص ١)',
+        'cover_key': 'tafsir_quran',
+    },
+    {
+        'id': 'ser_tafsir_s02_baqarah',
+        'categoryId': 'cat_tafsir',
+        'title_am': 'ሙሉ ተፍሲር 002 ፦ ሱረቱል በቀራህ (البقرة) — 34 ክፍሎች',
+        'title_ar': 'تفسير القرآن الكامل — ٠٠٢. سورة البقرة (٣٤ درساً)',
+        'title_en': 'Full Quran Tafsir — 002. Surah Al-Baqarah (34 Parts)',
+        'short_title': 'ሱረቱል በቀራህ',
+        'author': 'فضيلة الشيخ عبد الحميد اللتمي حفظه الله',
+        'pdf_filename': 'ተፍሲር_02_ሱረቱል_በቀራህ_ሙስሐፍ.pdf',
+        'book_title': 'المصحف الشريف — سورة البقرة (ص ٢–٤٩)',
+        'cover_key': 'tafsir_quran',
+    },
+    {
+        'id': 'ser_tafsir_s03_imran',
+        'categoryId': 'cat_tafsir',
+        'title_am': 'ሙሉ ተፍሲር 003 ፦ ሱረቱ አሊ-ዒምራን (آل عمران) — 16 ክፍሎች',
+        'title_ar': 'تفسير القرآن الكامل — ٠٠٣. سورة آل عمران (١٦ درساً)',
+        'title_en': "Full Quran Tafsir — 003. Surah Ali 'Imran (16 Parts)",
+        'short_title': 'ሱረቱ አሊ-ዒምራን',
+        'author': 'فضيلة الشيخ عبد الحميد اللتمي حفظه الله',
+        'pdf_filename': 'ተፍሲር_03_ሱረቱ_አሊ_ዒምራን_ሙስሐፍ.pdf',
+        'book_title': 'المصحف الشريف — سورة آل عمران (ص ٥٠–٧٦)',
+        'cover_key': 'tafsir_quran',
+    },
+    {
+        'id': 'ser_tafsir_s04_nisa',
+        'categoryId': 'cat_tafsir',
+        'title_am': 'ሙሉ ተፍሲር 004 ፦ ሱረቱ አን-ኒሳእ (النساء) — 14 ክፍሎች',
+        'title_ar': 'تفسير القرآن الكامل — ٠٠٤. سورة النساء (١٤ درساً)',
+        'title_en': 'Full Quran Tafsir — 004. Surah An-Nisa (14 Parts)',
+        'short_title': 'ሱረቱ አን-ኒሳእ',
+        'author': 'فضيلة الشيخ عبد الحميد اللتمي حفظه الله',
+        'pdf_filename': 'ተፍሲር_04_ሱረቱ_አን_ኒሳእ_ሙስሐፍ.pdf',
+        'book_title': 'المصحف الشريف — سورة النساء (ص ٧٧–١٠٦)',
+        'cover_key': 'tafsir_quran',
+    },
+    {
+        'id': 'ser_tafsir_s05_maidah',
+        'categoryId': 'cat_tafsir',
+        'title_am': 'ሙሉ ተፍሲር 005 ፦ ሱረቱል ማኢዳህ (المائدة) — 20 ክፍሎች',
+        'title_ar': 'تفسير القرآن الكامل — ٠٠٥. سورة المائدة (٢٠ درساً)',
+        'title_en': "Full Quran Tafsir — 005. Surah Al-Ma'idah (20 Parts)",
+        'short_title': 'ሱረቱል ማኢዳህ',
+        'author': 'فضيلة الشيخ عبد الحميد اللتمي حفظه الله',
+        'pdf_filename': 'ተፍሲር_05_ሱረቱል_ማኢዳህ_ሙስሐፍ.pdf',
+        'book_title': 'المصحف الشريف — سورة المائدة (ص ١٠٦–١٢٧)',
+        'cover_key': 'tafsir_quran',
+    },
+    {
+        'id': 'ser_tafsir_s06_anam',
+        'categoryId': 'cat_tafsir',
+        'title_am': 'ሙሉ ተፍሲር 006 ፦ ሱረቱል አንዓም (الأنعام) — 13 ክፍሎች',
+        'title_ar': 'تفسير القرآن الكامل — ٠٠٦. سورة الأنعام (١٣ درساً)',
+        'title_en': "Full Quran Tafsir — 006. Surah Al-An'am (13 Parts)",
+        'short_title': 'ሱረቱል አንዓም',
+        'author': 'فضيلة الشيخ عبد الحميد اللتمي حفظه الله',
+        'pdf_filename': 'ተፍሲር_06_ሱረቱል_አንዓም_ሙስሐፍ.pdf',
+        'book_title': 'المصحف الشريف — سورة الأنعام (ص ١٢٨–١٥٠)',
+        'cover_key': 'tafsir_quran',
     },
     {
         'id': 'ser_tafsir_quran',
@@ -385,9 +692,21 @@ GENUINE_SERIES = [
         'title_en': 'Al-Fatwa (Islamic Rulings Q&A Collection)',
         'short_title': 'አል-ፈታዋ',
         'author': 'فضيلة الشيخ عبد الحميد اللتمي حفظه الله',
-        'pdf_filename': 'ለሐጅና ዑምራ ፈላጊዎች ግልፅ ጎዳና.pdf',
-        'book_title': 'የፈታዋና የአሕካም መድረክ',
+        'pdf_filename': None,
+        'book_title': 'የፈታዋና የአሕካም መድረክ (ከድምፅ መልሶች ጋር)',
         'cover_key': 'fatawa_series',
+    },
+    {
+        'id': 'ser_hajj_umrah',
+        'categoryId': 'cat_occasions',
+        'title_am': 'ለሐጅና ዑምራ ፈላጊዎች ግልፅ ጎዳና (የሐጅና ዙልሒጃ ትምህርቶች)',
+        'title_ar': 'دروس ومناسك الحج والعمرة وعشر ذي الحجة',
+        'title_en': 'Hajj, Umrah & Dhul-Hijjah Lessons',
+        'short_title': 'የሐጅና የዑምራ ትምህርት',
+        'author': 'فضيلة الشيخ عبد الحميد اللتمي حفظه الله',
+        'pdf_filename': 'ለሐጅና ዑምራ ፈላጊዎች ግልፅ ጎዳና.pdf',
+        'book_title': 'ለሐጅና ዑምራ ፈላጊዎች ግልፅ ጎዳና',
+        'cover_key': 'ramadan_siyam',
     },
     {
         'id': 'ser_hadi_arwah',
@@ -433,8 +752,8 @@ GENUINE_SERIES = [
         'title_en': 'Curated Multi-Part Lectures & Dawa Courses',
         'short_title': 'ተከታታይ ሙሓደራዎች',
         'author': 'فضيلة الشيخ عبد الحميد اللتمي حفظه الله',
-        'pdf_filename': 'ለሐጅና ዑምራ ፈላጊዎች ግልፅ ጎዳና.pdf',
-        'book_title': 'ለሐጅና ዑምራ ፈላጊዎች ግልፅ ጎዳና',
+        'pdf_filename': 'النصيحة العطرة .pdf',
+        'book_title': 'النصيحة العطرة — ወርቃማ ምክር',
         'cover_key': 'debre_birhan',
     },
     {
@@ -627,30 +946,40 @@ def match_genuine_series(mid, text, fname):
         return SERIES_BY_ID['ser_shurut_salah'], extract_part_number(text, fname)
     if re.search(r'ኪታቡ ሲያም|ቡሉጊል መራም', comb):
         return SERIES_BY_ID['ser_bulugh_maram_siyam'], extract_part_number(text, fname)
+    if mid == 2652:
+        return SERIES_BY_ID['ser_hadi_arwah'], 4
     if re.search(r'حَادِى_الأَروَاح|حَادِي_الأَروَاح|حادي الأرواح|ሓዲል አርዋሕ', comb, re.I):
         return SERIES_BY_ID['ser_hadi_arwah'], extract_part_number(text, fname)
     if re.search(r'ሐጂስ ሸዠ|ስልጥኛይ አፍ|በስልጢኛ|በስልጥኛ|ቲጪማት', comb):
         return SERIES_BY_ID['ser_silte_dawa'], None
 
+    is_khutbah_post = (
+        any(k in comb.lower() for k in ['የጁሙዓህ ኹጥባ', 'የጁሙዓ ኹጥባ', 'የጁማዓ ኹጥባ', 'የጁሙዐ ኹጥባ', 'خطبة الجمعة'])
+        or (('ኹጥባ' in comb or 'خطبة' in comb) and not ('ሙሐደራ' in comb or 'ሙሓደራ' in comb))
+    )
+
     # Bridge ALL multi-part topic courses into rich curated series instead of tiny orphaned lists!
     low_comb = comb.lower()
-    if any(k in low_comb for k in ['አል-ፈታዋ', 'የፈትዋ ቁጥር', 'ፈትዋ ቁጥር', 'ፈታዋ', 'ጥያቄና መልስ', 'فتوى']):
+    if not is_khutbah_post and any(k in low_comb for k in ['አል-ፈታዋ', 'የፈትዋ ቁጥር', 'ፈትዋ ቁጥር', 'ፈታዋ', 'ጥያቄና መልስ', 'فتوى']):
         return SERIES_BY_ID['ser_fatawa_series'], None
-    if any(k in low_comb for k in ['ኢብኑ ሙነወር', 'ሙመዪዓ', 'ሙመይዓ', 'ተመዩዕ', 'አሕመዲን ጀበል', 'አቡበከር ተክፊር', 'ዐብዱል ከሪም', 'በፈተና ግዜ ሱና', 'ሙብተዲዖች', 'ኸድር ከሚሴ', 'የመንሓጅ ጉዳይ', 'መንሃጅን']):
+    if any(k in low_comb for k in ['ለሐጅና ዑምራ', 'ሐጅና ዑምራ', 'ስለ ❝ሐጅ', 'ስለ ሐጅ', 'የሐጅ', 'ዙልሒጃ', 'ዙልሂጃ', 'عشر ذي الحجة', 'ስለ ዑምራ']):
+        return SERIES_BY_ID['ser_hajj_umrah'], None
+    if not is_khutbah_post and any(k in low_comb for k in ['ኢብኑ ሙነወር', 'ሙመዪዓ', 'ሙመይዓ', 'ተመዩዕ', 'አሕመዲን ጀበል', 'አቡበከር ተክፊር', 'ዐብዱል ከሪም', 'በፈተና ግዜ ሱና', 'ሙብተዲዖች', 'ሙብተድዓዎች', 'ኸድር ከሚሴ', 'የመንሓጅ ጉዳይ', 'መንሃጅን', 'አህባሽ', 'መንሐጃዊ']):
         return SERIES_BY_ID['ser_rad_mumayyiah'], None
     if any(k in low_comb for k in ['ጋኔንንና_ሰውንም', 'ጋኔንንና ሰውንም', 'ሁሉምለተውሒድ', 'ሁሉም ለተውሒድ', 'የሽርክአደገኝነት', 'የሽርክ አደገኝነት', 'አርካኑል ኢማን', 'አስማእ ወሲፋት', 'ተውሒድና ጾም', 'ሶስቱ የተውሒድ', 'ኢኽዋኖች እነማናቸው', 'አህሉስንናዎች ነፀብራቅ']):
         return SERIES_BY_ID['ser_aqeedah_tawheed'], None
-    if any(k in low_comb for k in ['ረመዷን', 'ረመዳን', 'ፆም', 'ዘካ', 'ዒድ', 'ሙሐረም']):
+    is_eid = bool(re.search(r'(?:^|[\s"❝«(።])(የ)?ዒድ(?:$|[\s"❞»!።])', low_comb))
+    if not is_khutbah_post and (is_eid or any(k in low_comb for k in ['ረመዷን', 'ረመዳን', 'የፆም ቅድመ', 'ስለ ፆም', 'ስለ ጾም', 'የጾም ህግ', 'የፆም ሕግ', 'ኢፍጧር', 'ኢዕቲካፍ', 'ተራዊሕ', 'ዘካተል ፊጥር', 'የዘካ ሚስጥር', 'ሙሐረም', 'ዓሹራ'])):
         return SERIES_BY_ID['ser_ramadan_siyam'], None
-    if any(k in low_comb for k in ['የጉዷ', 'ጀነትና ፀጋዎቿ', 'እሳት እና የሰው ልጆች', 'ሞት_እና_የቀብር', 'ሞትና ቀብር', 'ተቅዋ', 'ልዩ ምክር', 'ልዩ የሆነ ወሳኝ ምክር', 'ነፍስን ማጥራት', 'መልካም ፍፃሜ']):
+    if not is_khutbah_post and any(k in low_comb for k in ['የጉዷ', 'ጀነትና ፀጋዎቿ', 'እሳት እና የሰው ልጆች', 'ሞት_እና_የቀብር', 'ሞትና ቀብር', 'ተቅዋ', 'ልዩ ምክር', 'ልዩ የሆነ ወሳኝ ምክር', 'ነፍስን ማጥራት', 'መልካም ፍፃሜ', 'አማና መጠበቅ', 'ይቅር (ዐውፍ)']):
         return SERIES_BY_ID['ser_akhirah_jannah'], None
-    if any(k in low_comb for k in ['ኢስላም መሽከርከሪያው', 'ጠቅለል ያሉ ምክሮች', 'ሹብሃዎች የሚወገዱበት', 'ስለ ❝ሐጅ', 'አላህ ካዘዛቸው', 'የጎረቤት ሐቅ', 'ሐዒያህ', 'ኢኽዋን', 'ሱፊያህ', 'ሃዳዲያህ', 'ባቡ ነሻጣ', 'ፊትና እና መውጫ']):
+    if not is_khutbah_post and any(k in low_comb for k in ['ኢስላም መሽከርከሪያው', 'ጠቅለል ያሉ ምክሮች', 'ጠቅለል ያሉ መልዕክቶች', 'ሹብሃዎች የሚወገዱበት', 'አላህ ካዘዛቸው', 'የጎረቤት ሐቅ', 'ሐዒያህ', 'ኢኽዋን', 'ሱፊያህ', 'ሃዳዲያህ', 'ባቡ ነሻጣ', 'ፊትና እና መውጫ', 'የዒባዳና የሶላት', 'የዱዓ ሚስጥር', 'የሰለመው ወንድማችን']):
         return SERIES_BY_ID['ser_debre_birhan'], None
 
     return None, None
 
 CURATED_TOPIC_SERIES = {
-    'ser_fatawa_series', 'ser_rad_mumayyiah', 'ser_aqeedah_tawheed',
+    'ser_fatawa_series', 'ser_hajj_umrah', 'ser_rad_mumayyiah', 'ser_aqeedah_tawheed',
     'ser_ramadan_siyam', 'ser_akhirah_jannah', 'ser_debre_birhan', 'ser_silte_dawa'
 }
 
@@ -695,6 +1024,39 @@ def extract_clean_real_title(mid, text, fname, chosen_series, part_num):
             return f"አል-ፈታዋ{part_str} ፦ {m_q.group(1).strip()[:50]}"
         return f"አል-ፈታዋ{part_str} (ጥያቄና መልስ)"
 
+    def clean_decoration(s):
+        s = re.sub(r'^[🎙️🎤🎧🔊👉👇👆⤵️➘⬇️🔴🟢🔶🔸🕹🔖🗞📜🆕📢🇦🇪☑️✅↪️⤵➲➜➜➾➡️★彡💬📌♦️\s\d⃣\(\)\[\]❨❩።፦=|_-]+', '', s)
+        s = re.sub(r'[👇👆⤵️➘➴⬇️|!⁉️★彡።፦=-]+$', '', s)
+        s = s.replace('#', '').replace('➴', '').replace('_', ' ').strip()
+        s = re.sub(r'\s+', ' ', s)
+        s = re.sub(r'[።\.\-_=]{2,}', '', s).strip()
+        return s
+
+    def is_boiler_title(s):
+        if not s or len(s) < 4:
+            return True
+        low = s.lower()
+        if any(b in low for b in ['حفظه الله', 'ርዕስ', 'ርእስ', 'http', 't.me/', 'telegram.me']):
+            return True
+        ignore_starts = (
+            'መጠን', 'ደቂቃ', 'አዲስ', 'ተለቀቀ', 'እነሆ', 'ጥያቄዎቹ', 'ይደመጡ',
+            'ሊንኩን', 'ሼር', 'በቴሌግራም', 'ቻናል', 'አስደሳች', 'ይድረሳችሁ', 'በድጋሚ',
+            'ደዋቢጡ', 'በውስጡ', 'በደቡብ', 'በኦሮሚያ', 'በአዲስ', 'ሸይኽ ', 'በሸይኽ',
+            'በተከበሩ', 'ሸይኹና', 'لفضيلة الشيخ', 'ከዚህ ቀደም'
+        )
+        if any(low.startswith(p.lower()) for p in ignore_starts):
+            # Allow if long specific topic
+            if low.startswith(('አዲስ ሙሐደራ', 'አዲስ ሙሃዶራ', 'አዲስ ፈታዋ', 'አዲስ ፈትዋ', 'አዲስ ትምህርት', 'ሸይኽ ', 'ሸይኹና', 'በሸይኽ', 'በተከበሩ', 'حفظه')):
+                return True
+            if len(s) < 28:
+                return True
+        return s in ('ፈታዋ', 'ፈትዋ', 'አል ፈታዋ', 'አል-ፈታዋ', 'አል’ፈታዋ', 'አዲስ_ሙሐደራ', 'አዲስ_ፈታዋ')
+
+    # Clean filename fallback ready early
+    fn = re.sub(r'\.(mp3|m4a|ogg|opus|amr|3gpp)$', '', fname, flags=re.I)
+    fn = clean_decoration(fn.replace('files/', '').replace('_', ' '))
+    fn = re.sub(r'^\d+[\s._-]*', '', fn).strip()
+
     for pattern in [
         r'ር[ዕእ]ስ\s*[:፦-]\s*❝?([^❞\r\n]+)❝?',
         r'ር[ዕእ]ስ\s*[:፦-]\s*👇+\s*#?❝?([^❞\r\n]+)❝?',
@@ -704,43 +1066,32 @@ def extract_clean_real_title(mid, text, fname, chosen_series, part_num):
     ]:
         m = re.search(pattern, text)
         if m:
-            clean = m.group(1).strip().strip('"\'«»#').replace('👇', '').replace('።', '').strip()
-            if 3 < len(clean) < 85:
+            clean = clean_decoration(m.group(1).strip('"\'«»'))
+            if len(clean) > 3 and len(clean) < 85 and not is_boiler_title(clean) and any(ch.isalnum() for ch in clean):
                 return f"ሐጂስ ሸዠ ፦ {clean}" if is_silte else clean
 
     if any(k in text for k in ['ኹጥባ', 'خطبة الجمعة', 'የጁሙዓህ ኹጥባ', 'የጁሙዓ ኹጥባ']):
         m_topic = re.search(r'ስለ\s*❝?#?([^❞\r\n]+)❝?', text)
         if m_topic:
-            topic = m_topic.group(1).strip().strip('"\'#')
-            return f"የጁሙዓህ ኹጥባ ፦ ስለ {topic}"
+            topic = clean_decoration(m_topic.group(1).strip('"\'#'))
+            if len(topic) > 3 and not is_boiler_title(topic):
+                return f"የጁሙዓህ ኹጥባ ፦ ስለ {topic}"
         m_loc = re.search(r'በ([^\r\n]+መስጂድ[^\r\n]*)', text)
         if m_loc:
-            return f"የጁሙዓህ ኹጥባ ፦ {m_loc.group(1).strip()[:45]}"
+            return f"የጁሙዓህ ኹጥባ ፦ {clean_decoration(m_loc.group(1))[:45]}"
         return "የጁሙዓህ ኹጥባ (የቀጥታ ስርጭት)"
 
-    m_quote = re.search(r'[❝«“]([^❞»”\r\n]{4,75})[❞»”]', text)
-    if m_quote:
-        clean_q = m_quote.group(1).strip().strip('#')
-        return f"ሐጂስ ሸዠ ፦ {clean_q}" if is_silte else clean_q
+    for m_quote in re.finditer(r'[❝«“]([^❞»”\r\n]{4,75})[❞»”]', text):
+        clean_q = clean_decoration(m_quote.group(1))
+        if len(clean_q) > 3 and not is_boiler_title(clean_q):
+            return f"ሐጂስ ሸዠ ፦ {clean_q}" if is_silte else clean_q
 
     lines = [l.strip() for l in text.split('\n') if l.strip()]
-    ignore_prefixes = [
-        '👆', '📌', '🎙', '🔶', '🎧', 'መጠን', 'ደቂቃ', 'አዲስ', 'ተለቀቀ', 'እነሆ', 'ጥያቄዎቹ', 'ይደመጡ',
-        'ሊንኩን', 'ሼር', 'በቴሌግራም', 'ቻናል', 'አስደሳች', 'ይድረሳችሁ', 'በድጋሚ', 'ደዋቢጡ', 'በውስጡ',
-        'በደቡብ', 'በኦሮሚያ', 'በአዲስ', 'http'
-    ]
     for line in lines:
-        cleaned = re.sub(r'^[🎙️🎤🎧🔊👉#✅🟢📍★彡\s\d⃣\(\)\[\]❨❩።፦=-]+', '', line).strip()
-        cleaned = re.sub(r'[|!⁉️★彡።፦=-]+$', '', cleaned).strip()
-        cleaned = re.sub(r'#', '', cleaned).strip()
-        cleaned = re.sub(r'[።\.\-_=]{2,}', '', cleaned).strip()
-        if 6 <= len(cleaned) <= 85 and not any(cleaned.startswith(p) for p in ignore_prefixes):
+        cleaned = clean_decoration(line)
+        if 6 <= len(cleaned) <= 85 and not is_boiler_title(cleaned) and any(ch.isalnum() for ch in cleaned):
             return f"ሐጂስ ሸዠ ፦ {cleaned}" if is_silte else cleaned
 
-    fn = re.sub(r'\.(mp3|m4a|ogg|opus|amr)$', '', fname, flags=re.I)
-    fn = fn.replace('files/', '').replace('_', ' ').replace('#', '').strip()
-    fn = re.sub(r'^\d+[\s._-]*', '', fn).strip()
-    fn = re.sub(r'[።\.\-_=]{2,}', '', fn).strip()
     if len(fn) > 4:
         return f"ሐጂስ ሸዠ ፦ {fn[:70]}" if is_silte else fn[:80]
 
@@ -877,7 +1228,144 @@ for m, disk_path, fsize, dur, text in unique_entries:
         "telegram_text": full_blog[:300]
     })
 
-lessons_list.sort(key=lambda l: l['telegram_msg_id'], reverse=True)
+# Ingest Full Quran Tafsir Part 1 (98 AMR lessons, Al-Fatihah -> Al-An'am) from tefsir01abdulhamid (1).apk
+def _amr_duration_secs(data):
+    frame_sizes = {0: 12, 1: 13, 2: 15, 3: 17, 4: 19, 5: 20, 6: 26, 7: 31, 8: 5, 15: 0}
+    if not data.startswith(b'#!AMR\n'):
+        return 3000
+    pos, frames, n = 6, 0, len(data)
+    while pos < n:
+        ft = (data[pos] >> 3) & 0x0F
+        if ft not in frame_sizes:
+            break
+        pos += 1 + frame_sizes[ft]
+        frames += 1
+    return round(frames * 0.02)
+
+def _extract_apk1_track_pages(apk_zip):
+    dex = apk_zip.read('classes.dex')
+    str_size, str_off, type_size, type_off, proto_size, proto_off, fld_size, fld_off, mth_size, mth_off, cls_size, cls_off = struct.unpack_from('<IIIIIIIIIIII', dex, 56)
+    def get_str(idx):
+        off = struct.unpack_from('<I', dex, str_off + idx * 4)[0]
+        p = off
+        while dex[p] & 0x80:
+            p += 1
+        p += 1
+        return dex[p:dex.index(0, p)].decode('utf-8', 'replace')
+    def get_type(idx):
+        return get_str(struct.unpack_from('<I', dex, type_off + idx * 4)[0])
+    def read_uleb(buf, pos):
+        res, shift = 0, 0
+        while True:
+            b = buf[pos]; pos += 1
+            res |= (b & 0x7F) << shift
+            if not (b & 0x80):
+                break
+            shift += 7
+        return res, pos
+    fields = [(get_type(c), get_str(n)) for c, _, n in (struct.unpack_from('<HHI', dex, fld_off + i * 8) for i in range(fld_size))]
+    methods = [(get_type(c), get_str(n)) for c, _, n in (struct.unpack_from('<HHI', dex, mth_off + i * 8) for i in range(mth_size))]
+    track_pages = {}
+    for i in range(cls_size):
+        c_idx, _, _, _, _, _, data_off, _ = struct.unpack_from('<IIIIIIII', dex, cls_off + i * 32)
+        if 'PlayActivity' in get_type(c_idx) and '$' not in get_type(c_idx) and data_off:
+            p = data_off
+            sf, p = read_uleb(dex, p); inf, p = read_uleb(dex, p); dm, p = read_uleb(dex, p); vm, p = read_uleb(dex, p)
+            for _ in range(sf + inf):
+                _, p = read_uleb(dex, p); _, p = read_uleb(dex, p)
+            for count in (dm, vm):
+                idx = 0
+                for _ in range(count):
+                    diff, p = read_uleb(dex, p); idx += diff
+                    _, p = read_uleb(dex, p); coff, p = read_uleb(dex, p)
+                    if coff and 'initializeLogic' in methods[idx][1]:
+                        insns_size = struct.unpack_from('<I', dex, coff + 12)[0]
+                        code = dex[coff + 16 : coff + 16 + insns_size * 2]
+                        cur_track = None
+                        for pos in range(0, len(code), 2):
+                            if code[pos] in (0x60, 0x62) and pos + 4 <= len(code):
+                                fidx = struct.unpack_from('<H', code, pos + 2)[0]
+                                if fidx < len(fields):
+                                    fc, fn = fields[fidx]
+                                    if 'R$raw' in fc and fn.startswith('a') and fn[1:].isdigit():
+                                        cur_track = int(fn[1:])
+                                        track_pages.setdefault(cur_track, [])
+                                    elif cur_track and 'R$drawable' in fc and fn.startswith('a') and fn[1:].isdigit():
+                                        track_pages[cur_track].append(int(fn[1:]))
+    return {k: sorted(set(v)) for k, v in track_pages.items()}
+
+if os.path.exists(TEFSIR_APK1_PATH):
+    with zipfile.ZipFile(TEFSIR_APK1_PATH, 'r') as zf:
+        track_pages_map = _extract_apk1_track_pages(zf)
+        tefsir_added = 0
+        for idx in range(1, 99):
+            entry = f"res/raw/a{idx:03d}.mp3"
+            if entry not in zf.namelist():
+                continue
+            spec = next(
+                (s for s in SURAH_MUSHAF_SPECS if s['track_range'][0] <= idx <= s['track_range'][1]),
+                SURAH_MUSHAF_SPECS[-1],
+            )
+            chosen_s = SERIES_BY_ID[spec['series_id']]
+            part_in_surah = idx - spec['track_range'][0] + 1
+            raw_bytes = zf.read(entry)
+            dur_sec = _amr_duration_secs(raw_bytes)
+            size_mb = round(len(raw_bytes) / (1024 * 1024), 1)
+            pages = track_pages_map.get(idx, [])
+            page_label_am = (
+                f"ገጽ {pages[0]}" if len(pages) == 1 else f"ገጽ {pages[0]}–{pages[-1]}"
+            ) if pages else ""
+            page_label_en = (
+                f"Page {pages[0]}" if len(pages) == 1 else f"Pages {pages[0]}–{pages[-1]}"
+            ) if pages else ""
+            vmid = 90000 + idx
+            matched_pdf = pdf_by_msg_id.get(spec['pdf_mid'])
+            title_am = f"{spec['surah_am']} — ክፍል {part_in_surah} ({page_label_am})" if pages else f"{spec['surah_am']} — ክፍል {part_in_surah}"
+            title_ar = f"تفسير {spec['surah_ar']} — الدرس {part_in_surah} ({page_label_am})" if pages else f"تفسير {spec['surah_ar']} — الدرس {part_in_surah}"
+            title_en = f"{spec['surah_en']} — Part {part_in_surah} ({page_label_en})" if pages else f"{spec['surah_en']} — Part {part_in_surah}"
+            matn = (
+                f"📖 ሙሉ የቁርአን ተፍሲር (ክፍል 1 ፦ ከሱረቱል ፋቲሓ እስከ ሱረቱል አንዓም)\n"
+                f"📚 ሱራ፦ {spec['surah_am']} ({spec['surah_ar']})\n"
+                f"🔢 የሱራው ክፍል፦ {part_in_surah} (አጠቃላይ ክፍል {idx:02d}/98)\n"
+                f"📄 የሙስሐፍ ገጽ፦ {page_label_am}\n"
+                f"🎙️ አቅራቢ፦ በታላቁ ሸይኽ ዐብዱልሐሚድ አል–ለተሚይ (ሀፊዘሁሏህ) — የሸይኽ ሙሐመድ ኢብኑ ዑሠይሚን ተማሪ\n"
+                f"🔗 ምንጭ፦ @abdulham/1497 (Tafsir Part 1)"
+            )
+            lessons_list.append({
+                "id": f"les_{vmid}",
+                "seriesId": spec['series_id'],
+                "categoryId": "cat_tafsir",
+                "part": part_in_surah,
+                "title_am": title_am,
+                "title_ar": title_ar,
+                "title_en": title_en,
+                "speaker": "የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ",
+                "audio_url": f"{PROXY_BASE}/stream?msg_id={vmid}",
+                "telegram_url": "https://t.me/abdulham/1497",
+                "telegram_msg_id": vmid,
+                "file_name": f"tefsir01_a{idx:03d}.amr",
+                "book_title": spec['surah_ar'] + (f" ({page_label_en})" if page_label_en else ""),
+                "book_ref": f"{chosen_s['short_title']} - ክፍል {part_in_surah} ({page_label_am})",
+                "book_pdf_url": matched_pdf['pdf_url'] if matched_pdf else None,
+                "book_pdf_telegram_url": "https://t.me/abdulham/1497",
+                "matn_text": matn,
+                "cover_key": "tafsir_quran",
+                "duration_sec": dur_sec,
+                "size_mb": size_mb,
+                "published_at": "2022-04-07",
+                "telegram_text": matn[:300],
+            })
+            tefsir_added += 1
+        print(f"Added {tefsir_added} Full Quran Tafsir Part 1 lessons (Al-Fatihah -> Al-An'am)!")
+
+lessons_list.sort(
+    key=lambda l: (
+        l['published_at'],
+        l['telegram_msg_id'] if l['telegram_msg_id'] < 90000 else 1497,
+        -(l.get('part') or 0),
+    ),
+    reverse=True,
+)
 print(f"Constructed {len(lessons_list)} genuine unique lessons!")
 
 CAT_DEFINITIONS = [
@@ -980,47 +1468,105 @@ def classify_fatwa_category(comb_text):
         return 'ፊቅህና ኢባዳ (Fiqh & Worship)'
     return 'የአል–ፈታዋ መድረክ (Al-Fatwa Q&A)'
 
-def extract_fatwa_question_title(text, fname=""):
-    skip_starts = (
-        '👆', '👇', '📌', '🎧', '🎙', '🔶', 'መጠን', 'ደቂቃ', '≡', 'http', 't.me', '🌐',
-        'ከ 1ሜ', 'ከ 1 mb', 'እነሆ', 'ጥያቄዎቹ', 'እንዲህ የሚሉ', 'እንዲህ ይላል', 'telegram.me'
+def clean_fatwa_str(s):
+    if not s:
+        return ''
+    s = re.sub(r'[🎙️🎤🎧🔊👉👇👆⤵️➘⬇️🟢🔴🔶🔸🕹🔖🗞📜🆕📢🇦🇪☑️✅↪️⤵➲➜➾➡️★彡📡♨☞❓⁉️✓٠•🕌|\-\*=_]+', ' ', s)
+    s = re.sub(r'\s+', ' ', s).strip(' ፦:-"\'«»❝❞“”‘’#።,')
+    return s
+
+def is_boilerplate_fatwa_line(s):
+    if not s or len(s) < 6:
+        return True
+    low = s.lower()
+    if 'http' in low or 't.me/' in low or 'telegram.me' in low:
+        return True
+    boiler_starts = (
+        'መጠን', 'ደቂቃ', '≡', 'ከ 1ሜ', 'ከ 1 mb', 'እነሆ', 'ጥያቄዎቹ', 'እንዲህ የሚሉ',
+        'እንዲህ ይላል', 'በሸይኽ', 'በተከበሩ', 'ሸይኽ ', 'ሸይኻችን', 'አሸይኽ', 'መልስ',
+        'حفظه الله', 'لفضيلة الشيخ', 'أبو ', 'በዚህ የፈታዋ', 'ብዙ ጠቃሚ ጥያቄዎች',
+        'ከተጠየቁት', 'ከተዳሰሱ', 'ከተነሳው', 'የሚከተሉት', 'በውስጡ', 'ቀን:', '🗓', '🚦',
+        'السلام عليكم', 'አሰላሙ አለይኩም', 'አዲስ ፈትዋ', 'አዲስ ፈታዋ', 'አዲስ ሙሓደራ',
+        'አዲስ ሙሃዶራ', 'አዲስ ትምህርት', 'ወሳኝ ፈታዋ', 'ወሳኝ ፈትዋ', 'ሙሉ ፈታዋ',
+        'መደመጥ ያለበት', 'ተለቀቀ', 'ርዕስ', 'አል ፈታዋ', 'አል-ፈታዋ', 'አል’ፈታዋ', 'ፈታዋ', 'ፈትዋ',
+        'ቦታ:-', 'ዳሩል ሁዳ', 'ዳሩል-ሁዳ', 'ስልጤ '
     )
-    # Prefer an explicit numbered question inside the post
+    exact_generic = {
+        'ፈታዋ', 'ፈትዋ', 'አል-ፈታዋ', 'አል ፈታዋ', 'ፈትዋና ምክር',
+        'ጠቃሚ ጥያቄዎች', 'ጥያቄና መልስ', 'حفظه الله ورعاه'
+    }
+    if s in exact_generic:
+        return True
+    if any(low.startswith(b.lower()) for b in boiler_starts):
+        # Allow if it actually contains specific numbered/question content after prefix
+        if len(s) < 28 and '?' not in s and '፡' not in s and '—' not in s:
+            return True
+    if low.startswith(('በሸይኽ', 'በተከበሩ', 'ሸይኽ ', 'ሸይኹና', 'لفَضِيلَةِ', '🎙')):
+        return True
+    return False
+
+def extract_fatwa_question_title(text, fname=""):
+    fn_clean = re.sub(r'\.(mp3|m4a|ogg|opus|amr|3gpp)$', '', fname or '', flags=re.I)
+    fn_clean = re.sub(r'_\d{2}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}.*$', '', fn_clean)
+    fn_clean = clean_fatwa_str(fn_clean.replace('_', ' ').replace('#', ' '))
+
+    # 1. Explicit numbered/bulleted question inside the post (e.g. 1️⃣, 1., ✓, ٠, •, ❓)
     for m_q in re.finditer(
-        r'(?:[1-9]⃣|❨[1-9]❩|\([1-9]\)|[1-9]\)|❓|ጥያቄ(?:ው)?\s*[:፦])\s*([^\r\n]+)',
+        r'(?:[1-9]⃣|❨[1-9]❩|\([1-9]\)|[1-9][\.\)]|❓|⁉️|✓|٠|•|➢|ጥያቄ(?:ው)?\s*[:፦])\s*([^\r\n]+)',
         text
     ):
-        q = re.sub(r'[👇🟢🔊🔶📌🎙️🎧#]+', '', m_q.group(1)).strip().strip('፦:- ')
-        ql = q.lower()
-        if len(q) >= 8 and 'http' not in ql and 't.me/' not in ql and not ql.startswith(skip_starts):
-            part_m = re.search(r'(?:#?ክፍል[_\s]*([^\r\n]+))', text)
+        q = clean_fatwa_str(m_q.group(1))
+        if len(q) >= 8 and not is_boilerplate_fatwa_line(q):
+            part_m = re.search(r'(?:#?ክፍል[_\s]*([0-9\u1369-\u1378\w]+))', text)
             if part_m and 'ክፍል' not in q:
-                p_clean = part_m.group(1).replace('_', ' ').strip()[:18]
-                return f"አል-ፈታዋ ({p_clean}) ፦ {q[:95]}"
+                p_clean = clean_fatwa_str(part_m.group(1).replace('_', ' '))[:18]
+                if p_clean:
+                    return f"አል-ፈታዋ ({p_clean}) ፦ {q[:95]}"
             return q[:115]
 
-    # Try quoted headline
+    # 2. Explicit ርዕስ: "..." when not generic "ፈታዋ"
+    m_re = re.search(r'ር[ዕእ]ስ\s*[:፦-]?\s*[«❝“"]?([^»❞”"\r\n]+)[»❞”"]?', text)
+    if m_re:
+        rc = clean_fatwa_str(m_re.group(1))
+        if len(rc) >= 8 and not is_boilerplate_fatwa_line(rc):
+            return rc[:115]
+
+    # 3. Quoted headline
     for m_quote in re.finditer(r'[❝«“]([^❞»”\r\n]{8,100})[❞»”]', text):
-        q = m_quote.group(1).replace('#', '').strip()
-        if q and 'http' not in q.lower() and 't.me/' not in q.lower():
+        q = clean_fatwa_str(m_quote.group(1))
+        if q and not is_boilerplate_fatwa_line(q):
             return q[:115]
 
-    # Try meaningful non-boilerplate line
+    # 4. Meaningful non-boilerplate line in text
+    loc_hint = None
     for line in text.split('\n'):
-        cl = re.sub(r'^[🎙️🎤🎧🔊👉👇#✅🟢📍🔶☑️➡️\s=*_-]+', '', line).strip()
-        cll = cl.lower()
-        if len(cl) >= 8 and 'http' not in cll and 't.me/' not in cll and not cll.startswith(skip_starts):
+        cl = clean_fatwa_str(line)
+        if not cl:
+            continue
+        if ('መስጂድ' in cl or 'መድረሳ' in cl or 'ወራቤ' in cl or 'ወልቂጤ' in cl or 'ሌራ' in cl or 'ቡታጅራ' in cl or 'ዱባይ' in cl) and not loc_hint:
+            loc_hint = cl[:48]
+        if len(cl) >= 8 and not is_boilerplate_fatwa_line(cl):
             return cl[:115]
 
-    # Fallback to cleaned filename
-    fn = re.sub(r'\.(mp3|m4a|ogg|opus|amr)$', '', fname or '', flags=re.I)
-    fn = fn.replace('_', ' ').replace('#', '').strip()
-    if len(fn) > 4:
-        return fn[:110]
+    # 5. Clean informative filename + location fallback
+    if fn_clean and len(fn_clean) >= 6 and not re.match(r'^(\d{4}\s*\d{2}\s*\d{2}|record)', fn_clean, re.I):
+        if loc_hint and fn_clean in ('ፈታዋ', 'ፈትዋ', 'አል ፈታዋ', 'ፈተዋ', 'የፈትዋ ፕሮግራም'):
+            return f"{fn_clean} — {loc_hint}"[:115]
+        return fn_clean[:115]
+    if loc_hint:
+        return f"የፈትዋ መድረክ — {loc_hint}"[:115]
     return "የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ ፈትዋ"
 
 def is_fatwa_post(text, fname=""):
+    low_fn = (fname or '').lower()
+    if low_fn.endswith(('.pdf', '.apk')):
+        return False
+    if 'መጅሙዕ አል_ፈታዋ' in text or 'አፕሊኬሽን' in text or 'apk' in text.lower():
+        return False
     comb = f"{text} {fname}"
+    if any(k in comb.lower() for k in ['የጁሙዓህ ኹጥባ', 'የጁሙዓ ኹጥባ', 'የጁማዓ ኹጥባ', 'የጁምዓ ኹጥባ', 'خطبة الجمعة']):
+        if 'ፈትዋ' not in comb and 'ፈታዋ' not in comb:
+            return False
     return (
         any(k in comb for k in ['ፈትዋ', 'ፈታዋ', 'ጥያቄና መልስ', 'فتوى', 'الفتاوى', 'أسئلة', 'ጥያቄው', 'ጥያቄዎቹ'])
         or ('ጥያቄ' in comb and 'መልስ' in comb)
@@ -1064,11 +1610,11 @@ for mid, (m, disk_path, fsize, dur, text) in sorted(audio_by_mid.items()):
     }
     fatwas_by_key[f"audio_{mid}"] = entry
 
-# Pass 2: Pair text-only Fatwa Q&A posts with their corresponding audio message (t.me link or adjacent ±2 msgs)
+# Pass 2: Pair text-only Fatwa Q&A posts with their corresponding audio message (t.me link or verified adjacent fatwa audio)
 for m in messages:
     mid = m.get('id')
     text = get_msg_text(m)
-    if m.get('media_type') is None and m.get('type') == 'message' and len(text) > 30:
+    if m.get('file') is None and m.get('media_type') is None and m.get('type') == 'message' and len(text) > 30:
         if not is_fatwa_post(text):
             continue
         date_str = (m.get('date') or '').split('T')[0] or '2026-11-20'
@@ -1076,15 +1622,18 @@ for m in messages:
         for m_link in re.findall(r't\.me/abdulham/(\d+)', text):
             lid = int(m_link)
             if lid in raw_audio_by_mid:
-                linked_audio_mid = lid
-                break
+                cand_text = raw_audio_by_mid[lid][4]
+                cand_fn = os.path.basename(raw_audio_by_mid[lid][1])
+                if is_fatwa_post(cand_text, cand_fn):
+                    linked_audio_mid = lid
+                    break
         if linked_audio_mid is None:
             for offset in (-1, 1, -2, 2):
                 cand = mid + offset
                 if cand in raw_audio_by_mid:
                     cand_text = raw_audio_by_mid[cand][4]
                     cand_fn = os.path.basename(raw_audio_by_mid[cand][1])
-                    if is_fatwa_post(cand_text, cand_fn) or abs(offset) == 1:
+                    if is_fatwa_post(cand_text, cand_fn):
                         linked_audio_mid = cand
                         break
 
@@ -1155,22 +1704,32 @@ fatwas = sorted(
 print(f"Constructed {len(fatwas)} genuine Fatwas ({sum(1 for f in fatwas if f.get('answer_audio_url'))} with matched audio)!")
 
 news = []
+news_greet_skips = (
+    'السلام عليكم', 'አሰላሙ አለይኩም', 'አሰላሙዐለይኩም', 'አልሐምዱሊሏህ', 'الحمد لله', 'بسم الله'
+)
 for m in messages:
     mid = m.get('id')
     text = get_msg_text(m)
     date_str = m.get('date', '').split('T')[0] or '2026-11-20'
 
-    if m.get('media_type') is None and m.get('type') == 'message' and len(text) > 30:
+    if m.get('file') is None and m.get('media_type') is None and m.get('type') == 'message' and len(text) > 30:
         if ('ፕሮግራም' in text or 'ሙሓደራ' in text or 'ተጋብዘዋል' in text or 'ማስታወቂያ' in text) and not is_fatwa_post(text):
-            first_line = text.split('\n')[0].replace('#', '').strip()
+            chosen_title = ''
+            for ln in text.split('\n'):
+                cl = re.sub(r'^[🎙️🎤🎧🔊📢🔔🎁🔵◉🇦🇪|\s=#*_-]+', '', ln).strip()
+                if len(cl) >= 8 and not any(cl.startswith(g) for g in news_greet_skips) and 'http' not in cl.lower():
+                    chosen_title = cl
+                    break
+            if not chosen_title:
+                chosen_title = text.split('\n')[0].replace('#', '').strip()
             news.append({
                 'id': f"news_{mid}",
-                'title_am': first_line[:90],
-                'title_ar': first_line[:90],
-                'title_en': first_line[:90],
-                'body_am': text[:350],
-                'body_ar': text[:350],
-                'body_en': text[:350],
+                'title_am': chosen_title[:95],
+                'title_ar': chosen_title[:95],
+                'title_en': chosen_title[:95],
+                'body_am': text[:1200],
+                'body_ar': text[:1200],
+                'body_en': text[:1200],
                 'pinned': False,
                 'date': date_str,
                 'telegram_msg_id': mid
@@ -1241,7 +1800,7 @@ with open(catalog_file, 'w', encoding='utf-8') as f:
     f.write("export const INITIAL_SERIES = " + json.dumps(series_output, indent=2, ensure_ascii=False) + ";\n\n")
     f.write("export const INITIAL_LESSONS = " + json.dumps(lessons_list, indent=2, ensure_ascii=False) + ";\n\n")
     f.write("export const INITIAL_PDFS = " + json.dumps(pdfs_list, indent=2, ensure_ascii=False) + ";\n\n")
-    f.write("export const INITIAL_FATWAS = " + json.dumps(fatwas[:120], indent=2, ensure_ascii=False) + ";\n\n")
+    f.write("export const INITIAL_FATWAS = " + json.dumps(fatwas, indent=2, ensure_ascii=False) + ";\n\n")
     f.write("export const INITIAL_NEWS = " + json.dumps(news[:15], indent=2, ensure_ascii=False) + ";\n\n")
     f.write("export const INITIAL_SCHEDULE = " + json.dumps(initial_schedule, indent=2, ensure_ascii=False) + ";\n")
 

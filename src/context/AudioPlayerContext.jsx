@@ -13,11 +13,13 @@ export const AudioPlayerProvider = ({ children }) => {
     playbackPositions,
     recordPlayHistory,
     lessons,
+    fatwas,
     addListeningMinutes,
     markLessonComplete,
     completedLessonIds,
     downloadedFileMap,
     isOffline,
+    language,
   } = useApp();
 
   const [currentLesson, setCurrentLesson] = useState(null);
@@ -34,13 +36,35 @@ export const AudioPlayerProvider = ({ children }) => {
 
   const playerRef = useRef(null);
   const statusSubRef = useRef(null);
-  const playbackTimerRef = useRef(null);
   const sleepTimerRef = useRef(null);
   const currentLessonRef = useRef(null);
   const positionSecRef = useRef(0);
   const listeningSecondsAccumulatorRef = useRef(0);
   const lastAccrualSecondRef = useRef(-1);
+  const lastSavedSecondRef = useRef(-1);
+  const didFinishCurrentTrackRef = useRef(false);
   const playNextPartRef = useRef(() => {});
+
+  // Keep latest state in refs to avoid recreating playLesson on every tick/progress update
+  const playbackPositionsRef = useRef(playbackPositions);
+  const completedLessonIdsRef = useRef(completedLessonIds);
+  const downloadedFileMapRef = useRef(downloadedFileMap);
+  const isOfflineRef = useRef(isOffline);
+  const autoPlayNextRef = useRef(autoPlayNext);
+  const speedRef = useRef(speed);
+  const lessonsRef = useRef(lessons);
+  const fatwasRef = useRef(fatwas);
+  const languageRef = useRef(language);
+
+  useEffect(() => { playbackPositionsRef.current = playbackPositions; }, [playbackPositions]);
+  useEffect(() => { completedLessonIdsRef.current = completedLessonIds; }, [completedLessonIds]);
+  useEffect(() => { downloadedFileMapRef.current = downloadedFileMap; }, [downloadedFileMap]);
+  useEffect(() => { isOfflineRef.current = isOffline; }, [isOffline]);
+  useEffect(() => { autoPlayNextRef.current = autoPlayNext; }, [autoPlayNext]);
+  useEffect(() => { speedRef.current = speed; }, [speed]);
+  useEffect(() => { lessonsRef.current = lessons; }, [lessons]);
+  useEffect(() => { fatwasRef.current = fatwas; }, [fatwas]);
+  useEffect(() => { languageRef.current = language; }, [language]);
 
   useEffect(() => {
     currentLessonRef.current = currentLesson;
@@ -50,67 +74,48 @@ export const AudioPlayerProvider = ({ children }) => {
     positionSecRef.current = positionSec;
   }, [positionSec]);
 
-  // Initialize audio session mode on launch
+  // Configure background audio & exclusive lockscreen focus per Expo SDK 58
   useEffect(() => {
     (async () => {
       try {
         await setAudioModeAsync({
           playsInSilentMode: true,
+          shouldPlayInBackground: true,
+          interruptionMode: 'doNotMix',
+          allowsRecording: false,
         });
       } catch (_err) {
-        // Fallback if platform does not support
+        try {
+          await setAudioModeAsync({ playsInSilentMode: true });
+        } catch {
+          // ignore on unsupported platforms
+        }
       }
     })();
   }, []);
 
-  // Handle app background/foreground state
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (_nextState) => {
-      // Keep audio running smoothly
+      // Background playback remains active via audio mode and lock screen controls
     });
     return () => {
       subscription.remove();
     };
   }, []);
 
-  const pauseAudio = useCallback(() => {
-    if (playerRef.current) {
+  const cleanupNativePlayer = useCallback(() => {
+    if (statusSubRef.current) {
       try {
-        playerRef.current.pause();
-      } catch (_e) {
+        statusSubRef.current.remove();
+      } catch {
         // ignore
       }
+      statusSubRef.current = null;
     }
-    setIsPlaying(false);
-  }, []);
-
-  const playLesson = useCallback(async (lesson, initialSeekSec = null) => {
-    if (!lesson) return;
-    setIsLoading(true);
-    setAudioError(null);
-    setCurrentLesson(lesson);
-    currentLessonRef.current = lesson;
-    lastAccrualSecondRef.current = -1;
-    recordPlayHistory(lesson);
-
-    const initialPos =
-      initialSeekSec !== null ? initialSeekSec : playbackPositions[lesson.id] || 0;
-
-    setPositionSec(initialPos);
-    positionSecRef.current = initialPos;
-    setDurationSec(lesson.duration_sec || 2400);
-
-    // Prefer genuine locally downloaded offline audio file first
-    const localUri = downloadedFileMap?.[lesson.id] || getLocalAudioUriIfExists(lesson);
-    const audioUrl = localUri || getLessonAudioUrl(lesson);
-    setIsPlayingOfflineFile(Boolean(localUri));
-
-    // Stop and clean previous native player
     if (playerRef.current) {
       try {
-        if (statusSubRef.current) {
-          statusSubRef.current.remove();
-          statusSubRef.current = null;
+        if (typeof playerRef.current.clearLockScreenControls === 'function') {
+          playerRef.current.clearLockScreenControls();
         }
         playerRef.current.pause();
         if (typeof playerRef.current.remove === 'function') {
@@ -118,140 +123,248 @@ export const AudioPlayerProvider = ({ children }) => {
         } else if (typeof playerRef.current.release === 'function') {
           playerRef.current.release();
         }
-      } catch (_e) {
+      } catch {
         // ignore
       }
       playerRef.current = null;
     }
+  }, []);
 
-    if (!localUri && isOffline) {
-      setAudioError('ከመስመር ውጭ (Offline): ይህንን ደርስ ለማዳመጥ መጀመሪያ ያውርዱ ወይም ኢንተርኔት ያብሩ።');
-      setIsPlaying(false);
-      setIsLoading(false);
-      return;
+  const pauseAudio = useCallback(() => {
+    if (playerRef.current) {
+      try {
+        playerRef.current.pause();
+      } catch {
+        // ignore
+      }
     }
+    setIsPlaying(false);
+  }, []);
 
-    try {
-      // Create native audio player using expo-audio for audible sound (offline file or remote stream)
-      const player = createAudioPlayer(audioUrl);
-      playerRef.current = player;
+  const playLesson = useCallback(
+    async (lesson, initialSeekSec = null) => {
+      if (!lesson) return;
+      setIsLoading(true);
+      setAudioError(null);
+      setCurrentLesson(lesson);
+      currentLessonRef.current = lesson;
+      lastAccrualSecondRef.current = -1;
+      lastSavedSecondRef.current = -1;
+      didFinishCurrentTrackRef.current = false;
+      recordPlayHistory(lesson);
 
-      const sub = player.addListener('playbackStatusUpdate', (status) => {
-        if (status.currentTime !== undefined && !isNaN(status.currentTime)) {
-          const cur = Math.floor(status.currentTime);
-          positionSecRef.current = cur;
-          setPositionSec(cur);
+      const savedPos = playbackPositionsRef.current?.[lesson.id] || 0;
+      const initialPos = initialSeekSec !== null ? initialSeekSec : savedPos;
 
-          if (cur > 0 && cur % 5 === 0 && currentLessonRef.current) {
-            savePlaybackPosition(currentLessonRef.current.id, cur);
+      setPositionSec(initialPos);
+      positionSecRef.current = initialPos;
+      setDurationSec(lesson.duration_sec || 1800);
+
+      // Local-first offline check
+      const localUri = downloadedFileMapRef.current?.[lesson.id] || getLocalAudioUriIfExists(lesson);
+      const audioUrl = localUri || getLessonAudioUrl(lesson);
+      setIsPlayingOfflineFile(Boolean(localUri));
+
+      cleanupNativePlayer();
+
+      if (!localUri && isOfflineRef.current) {
+        const msg =
+          languageRef.current === 'ar'
+            ? 'أنت غير متصل بالإنترنت: قم بتنزيل الدرس أولاً أو تحقق من الاتصال.'
+            : languageRef.current === 'am'
+              ? 'ከመስመር ውጭ (Offline): ይህንን ደርስ ለማዳመጥ መጀመሪያ ያውርዱ ወይም ኢንተርኔት ያብሩ።'
+              : 'Offline Mode: Connect or download this lesson first to listen offline.';
+        setAudioError(msg);
+        setIsPlaying(false);
+        setIsLoading(false);
+        return;
+      }
+
+      if (!audioUrl) {
+        setAudioError('Audio source is not available for this entry.');
+        setIsPlaying(false);
+        setIsLoading(false);
+        return;
+      }
+
+      try {
+        const player = createAudioPlayer(audioUrl, {
+          updateInterval: 500,
+          keepAudioSessionActive: true,
+        });
+        playerRef.current = player;
+
+        // Register Lock Screen controls for sustained Android/iOS background playback
+        try {
+          if (typeof player.setActiveForLockScreen === 'function') {
+            player.setActiveForLockScreen(
+              true,
+              {
+                title: lesson.title_am || lesson.title_ar || lesson.title_en || 'Islamic Lesson',
+                artist: lesson.speaker || 'Shaykh Abdulhamid Al-Latamiyy',
+                albumTitle: lesson.book_title || 'Shaykh Latamo Lessons (@abdulham)',
+              },
+              {
+                showSeekBackward: true,
+                showSeekForward: true,
+              }
+            );
+          }
+        } catch {
+          // Lockscreen controls not supported on current runtime (e.g. web)
+        }
+
+        const sub = player.addListener('playbackStatusUpdate', (status) => {
+          if (!status) return;
+
+          if (status.error) {
+            setAudioError(status.error);
+            setIsPlaying(false);
+            setIsLoading(false);
+            return;
           }
 
-          // Accumulate exact real listening seconds (once per unique second)
-          if (cur !== lastAccrualSecondRef.current) {
-            lastAccrualSecondRef.current = cur;
-            listeningSecondsAccumulatorRef.current += 1;
-            if (listeningSecondsAccumulatorRef.current >= 60) {
-              listeningSecondsAccumulatorRef.current = 0;
-              addListeningMinutes(1);
+          if (status.isLoaded || status.playing) {
+            setIsLoading(false);
+          }
+
+          if (status.currentTime !== undefined && !isNaN(status.currentTime)) {
+            const cur = Math.floor(status.currentTime);
+            positionSecRef.current = cur;
+            setPositionSec(cur);
+
+            if (cur > 0 && cur % 5 === 0 && cur !== lastSavedSecondRef.current && currentLessonRef.current) {
+              lastSavedSecondRef.current = cur;
+              savePlaybackPosition(currentLessonRef.current.id, cur);
+            }
+
+            if (cur !== lastAccrualSecondRef.current) {
+              lastAccrualSecondRef.current = cur;
+              listeningSecondsAccumulatorRef.current += 1;
+              if (listeningSecondsAccumulatorRef.current >= 60) {
+                listeningSecondsAccumulatorRef.current = 0;
+                addListeningMinutes(1);
+              }
+            }
+
+            const totalDur = status.duration || currentLessonRef.current?.duration_sec || 0;
+            if (totalDur > 60 && cur >= Math.floor(totalDur * 0.9)) {
+              const cid = currentLessonRef.current?.id;
+              if (cid && !completedLessonIdsRef.current?.has(cid)) {
+                markLessonComplete(cid);
+              }
             }
           }
 
-          // Auto-mark complete at 90% of duration
-          if (status.duration && status.duration > 60 && cur >= Math.floor(status.duration * 0.9)) {
-            if (currentLessonRef.current && !completedLessonIds.has(currentLessonRef.current.id)) {
+          if (status.duration && status.duration > 0) {
+            setDurationSec(Math.floor(status.duration));
+          }
+
+          if (status.playing !== undefined) {
+            setIsPlaying(status.playing);
+          }
+
+          const hasEnded = status.didJustFinish === true || status.playbackState === 'ended';
+          if (hasEnded && !didFinishCurrentTrackRef.current) {
+            didFinishCurrentTrackRef.current = true;
+            setIsPlaying(false);
+            setIsLoading(false);
+            if (currentLessonRef.current) {
               markLessonComplete(currentLessonRef.current.id);
+              savePlaybackPosition(currentLessonRef.current.id, 0);
+            }
+            if (autoPlayNextRef.current) {
+              setTimeout(() => playNextPartRef.current(), 600);
             }
           }
-        }
+        });
+        statusSubRef.current = sub;
 
-        if (status.duration && status.duration > 0) {
-          setDurationSec(Math.floor(status.duration));
-        }
-
-        if (status.playing !== undefined) {
-          setIsPlaying(status.playing);
-        }
-
-        if (
-          status.playbackState === 'ended' ||
-          (status.duration > 0 && status.currentTime >= status.duration - 0.5)
-        ) {
-          setIsPlaying(false);
-          if (currentLessonRef.current) {
-            markLessonComplete(currentLessonRef.current.id);
-          }
-          if (autoPlayNext) {
-            setTimeout(() => playNextPartRef.current(), 500);
+        if (initialPos > 0) {
+          try {
+            await player.seekTo(initialPos);
+          } catch {
+            // ignore seek error before initial load
           }
         }
-      });
-      statusSubRef.current = sub;
 
-      if (initialPos > 0) {
-        try {
-          await player.seekTo(initialPos);
-        } catch (_e) {
-          // ignore initial seek error
+        const currentSpeed = speedRef.current;
+        if (currentSpeed !== 1.0) {
+          try {
+            if (typeof player.setPlaybackRate === 'function') {
+              player.setPlaybackRate(currentSpeed);
+            } else {
+              player.playbackRate = currentSpeed;
+            }
+          } catch {
+            // ignore speed error
+          }
         }
+
+        player.play();
+        setIsPlaying(true);
+      } catch (err) {
+        console.warn('Native expo-audio error:', err);
+        setAudioError(
+          localUri
+            ? err?.message || 'Could not play downloaded audio file'
+            : 'Audio stream unavailable right now. Connect to the server or download the lesson for offline use.'
+        );
+        setIsPlaying(false);
+        setIsLoading(false);
       }
+    },
+    [cleanupNativePlayer, recordPlayHistory, savePlaybackPosition, addListeningMinutes, markLessonComplete]
+  );
 
-      if (speed !== 1.0) {
-        try {
-          if (typeof player.setPlaybackRate === 'function') {
-            player.setPlaybackRate(speed);
-          } else {
-            player.playbackRate = speed;
-          }
-        } catch (_e) {
-          // ignore speed error
-        }
-      }
-
-      player.play();
-      setIsPlaying(true);
-      setIsLoading(false);
-    } catch (err) {
-      console.warn('Native expo-audio error:', err);
-      setAudioError(
-        localUri
-          ? err?.message || 'Could not play offline audio file'
-          : 'Audio stream unavailable offline. Download the lesson first or check connection.'
-      );
-      setIsPlaying(false);
-      setIsLoading(false);
-    }
-  }, [
-    playbackPositions,
-    recordPlayHistory,
-    savePlaybackPosition,
-    addListeningMinutes,
-    markLessonComplete,
-    completedLessonIds,
-    downloadedFileMap,
-    isOffline,
-    autoPlayNext,
-    speed,
-  ]);
+  const normalizeFatwaAsLesson = (f) => ({
+    id: f.id,
+    categoryId: 'cat_fiqh',
+    title_am: f.question_am,
+    title_ar: f.question_ar,
+    title_en: f.question_en,
+    speaker: f.scholar || 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ',
+    audio_url: f.answer_audio_url,
+    telegram_msg_id: f.audio_msg_id || f.telegram_msg_id,
+    duration_sec: f.duration_sec || 300,
+    size_mb: f.size_mb || 2.0,
+    matn_text: f.matn_text || f.answer_am,
+    published_at: f.published_at,
+  });
 
   const playNextPart = useCallback(() => {
     const active = currentLessonRef.current;
     if (!active) return;
-    const allLessons = lessons || [];
+
+    if (String(active.id || '').startsWith('fat_')) {
+      const audioFatwas = (fatwasRef.current || []).filter((f) => f.answer_audio_url);
+      const idx = audioFatwas.findIndex((f) => f.id === active.id);
+      if (idx !== -1 && idx < audioFatwas.length - 1) {
+        playLesson(normalizeFatwaAsLesson(audioFatwas[idx + 1]), 0);
+      }
+      return;
+    }
+
+    const allLessons = lessonsRef.current || [];
     if (active.seriesId) {
       const seriesLessons = allLessons
         .filter((l) => l.seriesId === active.seriesId)
         .sort((a, b) => (a.part || 0) - (b.part || 0));
       const currentIndex = seriesLessons.findIndex((l) => l.id === active.id);
       if (currentIndex !== -1 && currentIndex < seriesLessons.length - 1) {
-        playLesson(seriesLessons[currentIndex + 1]);
+        playLesson(seriesLessons[currentIndex + 1], 0);
         return;
       }
     }
-    const curIdx = allLessons.findIndex((l) => l.id === active.id);
-    if (curIdx !== -1 && curIdx < allLessons.length - 1) {
-      playLesson(allLessons[curIdx + 1]);
+
+    const sameCategory = active.categoryId
+      ? allLessons.filter((l) => l.categoryId === active.categoryId)
+      : allLessons;
+    const curIdx = sameCategory.findIndex((l) => l.id === active.id);
+    if (curIdx !== -1 && curIdx < sameCategory.length - 1) {
+      playLesson(sameCategory[curIdx + 1], 0);
     }
-  }, [lessons, playLesson]);
+  }, [playLesson]);
 
   useEffect(() => {
     playNextPartRef.current = playNextPart;
@@ -260,78 +373,36 @@ export const AudioPlayerProvider = ({ children }) => {
   const playPreviousPart = useCallback(() => {
     const active = currentLessonRef.current;
     if (!active) return;
-    const allLessons = lessons || [];
+
+    if (String(active.id || '').startsWith('fat_')) {
+      const audioFatwas = (fatwasRef.current || []).filter((f) => f.answer_audio_url);
+      const idx = audioFatwas.findIndex((f) => f.id === active.id);
+      if (idx > 0) {
+        playLesson(normalizeFatwaAsLesson(audioFatwas[idx - 1]), 0);
+      }
+      return;
+    }
+
+    const allLessons = lessonsRef.current || [];
     if (active.seriesId) {
       const seriesLessons = allLessons
         .filter((l) => l.seriesId === active.seriesId)
         .sort((a, b) => (a.part || 0) - (b.part || 0));
       const currentIndex = seriesLessons.findIndex((l) => l.id === active.id);
       if (currentIndex > 0) {
-        playLesson(seriesLessons[currentIndex - 1]);
+        playLesson(seriesLessons[currentIndex - 1], 0);
         return;
       }
     }
-    const curIdx = allLessons.findIndex((l) => l.id === active.id);
+
+    const sameCategory = active.categoryId
+      ? allLessons.filter((l) => l.categoryId === active.categoryId)
+      : allLessons;
+    const curIdx = sameCategory.findIndex((l) => l.id === active.id);
     if (curIdx > 0) {
-      playLesson(allLessons[curIdx - 1]);
+      playLesson(sameCategory[curIdx - 1], 0);
     }
-  }, [lessons, playLesson]);
-
-  // Fallback ticker only when native player is not active
-  useEffect(() => {
-    if (isPlaying && currentLesson && !playerRef.current) {
-      const intervalMs = Math.floor(1000 / speed);
-      playbackTimerRef.current = setInterval(() => {
-        const next = positionSecRef.current + 1;
-        positionSecRef.current = next;
-        setPositionSec(next);
-
-        if (next % 5 === 0 && currentLessonRef.current) {
-          savePlaybackPosition(currentLessonRef.current.id, next);
-        }
-
-        // Track real listening time
-        listeningSecondsAccumulatorRef.current += 1;
-        if (listeningSecondsAccumulatorRef.current >= 60) {
-          listeningSecondsAccumulatorRef.current = 0;
-          addListeningMinutes(1);
-        }
-
-        // Auto-complete at 90%
-        if (durationSec > 60 && next >= Math.floor(durationSec * 0.9)) {
-          if (currentLessonRef.current && !completedLessonIds.has(currentLessonRef.current.id)) {
-            markLessonComplete(currentLessonRef.current.id);
-          }
-        }
-
-        if (durationSec > 0 && next >= durationSec) {
-          setIsPlaying(false);
-          if (currentLessonRef.current) {
-            markLessonComplete(currentLessonRef.current.id);
-          }
-          if (autoPlayNext) {
-            setTimeout(() => playNextPartRef.current(), 500);
-          }
-        }
-      }, intervalMs);
-    } else if (playbackTimerRef.current) {
-      clearInterval(playbackTimerRef.current);
-    }
-
-    return () => {
-      if (playbackTimerRef.current) clearInterval(playbackTimerRef.current);
-    };
-  }, [
-    isPlaying,
-    currentLesson,
-    speed,
-    durationSec,
-    autoPlayNext,
-    completedLessonIds,
-    savePlaybackPosition,
-    addListeningMinutes,
-    markLessonComplete,
-  ]);
+  }, [playLesson]);
 
   // Sleep timer ticker
   useEffect(() => {
@@ -357,41 +428,29 @@ export const AudioPlayerProvider = ({ children }) => {
   // Clean up native player on unmount
   useEffect(() => {
     return () => {
-      if (statusSubRef.current) {
-        try {
-          statusSubRef.current.remove();
-        } catch (_e) {
-          // ignore
-        }
-      }
-      if (playerRef.current) {
-        try {
-          if (typeof playerRef.current.remove === 'function') {
-            playerRef.current.remove();
-          } else if (typeof playerRef.current.release === 'function') {
-            playerRef.current.release();
-          }
-        } catch (_e) {
-          // ignore
-        }
-      }
+      cleanupNativePlayer();
     };
-  }, []);
+  }, [cleanupNativePlayer]);
 
   const togglePlayPause = () => {
     if (!currentLesson) return;
+    if (audioError && !playerRef.current) {
+      playLesson(currentLesson, positionSec);
+      return;
+    }
     if (playerRef.current) {
       try {
         if (isPlaying) {
           playerRef.current.pause();
           setIsPlaying(false);
         } else {
+          didFinishCurrentTrackRef.current = false;
           playerRef.current.play();
           setIsPlaying(true);
         }
         return;
-      } catch (_e) {
-        console.warn('togglePlayPause error:', _e);
+      } catch (e) {
+        console.warn('togglePlayPause error:', e);
       }
     }
     setIsPlaying((prev) => !prev);
@@ -399,12 +458,13 @@ export const AudioPlayerProvider = ({ children }) => {
 
   const seekTo = (targetSec) => {
     const clamped = Math.max(0, Math.min(targetSec, durationSec || 7200));
+    didFinishCurrentTrackRef.current = false;
     setPositionSec(clamped);
     positionSecRef.current = clamped;
     if (playerRef.current) {
       try {
         playerRef.current.seekTo(clamped);
-      } catch (_e) {
+      } catch {
         // ignore seek error
       }
     }
@@ -414,7 +474,7 @@ export const AudioPlayerProvider = ({ children }) => {
   };
 
   const skipBy = (deltaSec) => {
-    seekTo(positionSec + deltaSec);
+    seekTo(positionSecRef.current + deltaSec);
   };
 
   const changeSpeed = (newSpeed) => {
@@ -426,7 +486,7 @@ export const AudioPlayerProvider = ({ children }) => {
         } else {
           playerRef.current.playbackRate = newSpeed;
         }
-      } catch (_e) {
+      } catch {
         // ignore speed error
       }
     }
@@ -438,7 +498,7 @@ export const AudioPlayerProvider = ({ children }) => {
 
   const openInTelegram = () => {
     if (!currentLesson) return;
-    const msgId = currentLesson.telegram_msg_id || currentLesson.id?.replace('les_', '');
+    const msgId = currentLesson.telegram_msg_id || String(currentLesson.id || '').replace(/^(les_|fat_)/, '');
     const tgUrl = `https://t.me/abdulham/${msgId || ''}`;
     Linking.openURL(tgUrl).catch((err) => console.log('Telegram open error:', err));
   };

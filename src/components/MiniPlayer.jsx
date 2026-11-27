@@ -39,7 +39,9 @@ export const MiniPlayer = () => {
       >
         <View style={styles.artworkContainer}>
           <Image
-            source={getBookCover(currentLesson?.seriesId)}
+            source={getBookCover(
+              currentLesson?.seriesId || (String(currentLesson?.id || '').startsWith('fat_') ? 'ser_fatawa_series' : null)
+            )}
             style={styles.artworkImage}
             resizeMode="cover"
           />

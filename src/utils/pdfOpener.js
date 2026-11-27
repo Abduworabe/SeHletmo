@@ -1,6 +1,7 @@
 import { Platform, Linking, Alert } from 'react-native';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as Sharing from 'expo-sharing';
+import { getPdfUrl } from '../config/streamConfig';
 import {
   getLocalPdfFileIfExists,
   downloadPdfToOfflineStorage,
@@ -12,9 +13,10 @@ import {
  * PDF reader chooser (Android VIEW intent with FLAG_GRANT_READ_URI_PERMISSION, or iOS share sheet).
  */
 export async function openPdfWithExternalReader(pdfUrl, fallbackTitle = 'Kitab PDF', telegramUrl = null) {
-  if (!pdfUrl) {
+  const resolvedPdfUrl = getPdfUrl(pdfUrl);
+  if (!resolvedPdfUrl) {
     if (telegramUrl) {
-      await Linking.openURL(telegramUrl).catch(() => {});
+      await Linking.openURL(telegramUrl).catch(() => { });
       return true;
     }
     return false;
@@ -22,7 +24,7 @@ export async function openPdfWithExternalReader(pdfUrl, fallbackTitle = 'Kitab P
 
   try {
     if (Platform.OS === 'web') {
-      await Linking.openURL(pdfUrl);
+      await Linking.openURL(resolvedPdfUrl);
       return true;
     }
 

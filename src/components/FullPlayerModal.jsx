@@ -11,6 +11,7 @@ import {
   Share,
   Linking,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
@@ -34,7 +35,11 @@ export const FullPlayerModal = () => {
   const {
     currentLesson,
     isPlaying,
+    isLoading,
     togglePlayPause,
+    playNextPart,
+    playPreviousPart,
+    playLesson,
     positionSec,
     durationSec,
     seekTo,
@@ -54,6 +59,7 @@ export const FullPlayerModal = () => {
     t,
     isRTL,
     theme,
+    series,
     toggleFavorite,
     favoriteIds,
     downloadedIds,
@@ -80,13 +86,19 @@ export const FullPlayerModal = () => {
   const isFavorited = favoriteIds.has(currentLesson.id);
   const isDownloaded = downloadedIds.has(currentLesson.id);
   const dlPct = downloadProgress?.[currentLesson.id];
+  const matchedSeries = currentLesson.seriesId
+    ? (series || []).find((s) => s.id === currentLesson.seriesId)
+    : null;
+  const coverSeriesId =
+    currentLesson.seriesId || (String(currentLesson.id || '').startsWith('fat_') ? 'ser_fatawa_series' : null);
   const blogContent =
     currentLesson.matn_text ||
     currentLesson.telegram_text ||
     `${currentLesson.title_am || ''}\n\n🔗 https://t.me/abdulham/${currentLesson.telegram_msg_id || ''}`;
-  const attachedPdfUrl = currentLesson.book_pdf_url || null;
+  const attachedPdfUrl = currentLesson.book_pdf_url || matchedSeries?.book_pdf_url || null;
+  const effectiveBookTitle = currentLesson.book_title || matchedSeries?.book_title || null;
   const isPdfSaved = attachedPdfUrl
-    ? isPdfOfflineSaved(attachedPdfUrl, currentLesson.book_title || lessonTitle)
+    ? isPdfOfflineSaved(attachedPdfUrl, effectiveBookTitle || currentLesson.title_am)
     : false;
   const isSavingPdf = attachedPdfUrl ? Boolean(downloadingPdfUrls?.[attachedPdfUrl]) : false;
 
@@ -192,7 +204,7 @@ export const FullPlayerModal = () => {
           {playerViewMode === 'cover' ? (
             <View style={[styles.artworkBox, isDark && styles.artworkBoxDark]}>
               <Image
-                source={getBookCover(currentLesson?.seriesId)}
+                source={getBookCover(coverSeriesId)}
                 style={styles.artworkCoverImage}
                 resizeMode="cover"
               />
@@ -230,7 +242,7 @@ export const FullPlayerModal = () => {
             <View style={[styles.inlineReaderBox, isDark && styles.artworkBoxDark, { justifyContent: 'center', alignItems: 'center', padding: 14 }]}>
               <Ionicons name="document-text" size={40} color={attachedPdfUrl ? '#0D9488' : '#94A3B8'} />
               <Text style={[styles.inlinePdfTitle, isDark && styles.textLight]} numberOfLines={2}>
-                {currentLesson.book_title || currentLesson.book_ref || lessonTitle}
+                {effectiveBookTitle || currentLesson.book_ref || lessonTitle}
               </Text>
               <Text style={[styles.inlinePdfSub, isDark && styles.speakerDark]} numberOfLines={2}>
                 {attachedPdfUrl
@@ -250,7 +262,7 @@ export const FullPlayerModal = () => {
                   style={styles.inlinePdfBtn}
                   onPress={async () => {
                     const tgFallback = `https://t.me/abdulham/${currentLesson.telegram_msg_id || ''}`;
-                    await openPdfWithExternalReader(attachedPdfUrl, lessonTitle, tgFallback);
+                    await openPdfWithExternalReader(attachedPdfUrl, effectiveBookTitle || lessonTitle, tgFallback);
                     refreshOfflineStorage();
                   }}
                 >
@@ -275,7 +287,7 @@ export const FullPlayerModal = () => {
                     onPress={() =>
                       savePdfOffline({
                         pdf_url: attachedPdfUrl,
-                        title_am: currentLesson.book_title || lessonTitle,
+                        title_am: effectiveBookTitle || lessonTitle,
                       })
                     }
                     disabled={isPdfSaved || isSavingPdf}
@@ -302,13 +314,22 @@ export const FullPlayerModal = () => {
           </Text>
           <Text style={[styles.speakerName, isDark && styles.speakerDark]}>
             {currentLesson.speaker} {currentLesson.part ? `• ${t.part} ${currentLesson.part}` : ''}
-            {isPlayingOfflineFile ? ' • 📴 Offline File' : ''}
+            {isPlayingOfflineFile ? ' • Offline ✓' : ''}
           </Text>
 
           {audioError && (
-            <Text style={styles.audioErrorBanner} numberOfLines={2}>
-              {audioError}
-            </Text>
+            <TouchableOpacity
+              style={styles.audioErrorWrap}
+              onPress={() => playLesson(currentLesson, positionSec)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.audioErrorBanner} numberOfLines={2}>
+                {audioError}
+              </Text>
+              <Text style={styles.retryInlineText}>
+                {language === 'ar' ? 'إعادة المحاولة' : language === 'am' ? 'እንደገና ሞክር' : 'Tap to Retry'}
+              </Text>
+            </TouchableOpacity>
           )}
 
           {/* Mark Complete Checkbox Pill */}
@@ -386,23 +407,35 @@ export const FullPlayerModal = () => {
           >
             <Ionicons
               name={isFavorited ? 'heart' : 'heart-outline'}
-              size={24}
+              size={22}
               color={isFavorited ? '#EF4444' : isDark ? '#94A3B8' : '#64748B'}
             />
           </TouchableOpacity>
 
+          <TouchableOpacity style={styles.sideControlBtn} onPress={playPreviousPart}>
+            <Ionicons name="play-skip-back" size={21} color={isDark ? '#F8FAFC' : '#1E293B'} />
+          </TouchableOpacity>
+
           <TouchableOpacity style={styles.skipBtn} onPress={() => skipBy(-15)}>
-            <Ionicons name="play-back-outline" size={24} color={isDark ? '#F8FAFC' : '#1E293B'} />
+            <Ionicons name="play-back-outline" size={22} color={isDark ? '#F8FAFC' : '#1E293B'} />
             <Text style={[styles.skipLabel, isDark && styles.timeTextDark]}>15s</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.mainPlayBtn} onPress={togglePlayPause}>
-            <Ionicons name={isPlaying ? 'pause' : 'play'} size={30} color="#FFFFFF" />
+            {isLoading ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Ionicons name={isPlaying ? 'pause' : 'play'} size={30} color="#FFFFFF" />
+            )}
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.skipBtn} onPress={() => skipBy(15)}>
-            <Ionicons name="play-forward-outline" size={24} color={isDark ? '#F8FAFC' : '#1E293B'} />
+            <Ionicons name="play-forward-outline" size={22} color={isDark ? '#F8FAFC' : '#1E293B'} />
             <Text style={[styles.skipLabel, isDark && styles.timeTextDark]}>15s</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.sideControlBtn} onPress={playNextPart}>
+            <Ionicons name="play-skip-forward" size={21} color={isDark ? '#F8FAFC' : '#1E293B'} />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -416,7 +449,7 @@ export const FullPlayerModal = () => {
             ) : (
               <Ionicons
                 name={isDownloaded ? 'checkmark-circle' : 'arrow-down-circle-outline'}
-                size={24}
+                size={22}
                 color={isDownloaded ? '#0D9488' : isDark ? '#94A3B8' : '#64748B'}
               />
             )}
@@ -780,16 +813,25 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 12,
   },
-  audioErrorBanner: {
+  audioErrorWrap: {
     marginTop: 6,
+    backgroundColor: '#FEF2F2',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  audioErrorBanner: {
     fontSize: 11,
     fontWeight: '700',
     color: '#DC2626',
-    backgroundColor: '#FEF2F2',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
     textAlign: 'center',
+  },
+  retryInlineText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0D9488',
+    marginTop: 2,
   },
   arabicCalligraphy: {
     marginTop: 14,

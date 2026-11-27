@@ -7,7 +7,7 @@
  * updates app catalog, and notifies the user with in-app push alert.
  */
 
-import { STREAM_CONFIG } from '../config/streamConfig';
+import { getProxyOrigin, getSyncApiUrl } from '../config/streamConfig';
 
 // Keyword rules for intelligent, authentic categorization
 export const categorizeTelegramPost = (text = '', fileName = '') => {
@@ -210,7 +210,7 @@ export const extractTelegramTitle = (text = '', fileName = '') => {
  * @returns {Promise<{ newLessons: Array, count: number, latestId: number }>}
  */
 export const checkTelegramChannelUpdates = async (latestKnownMsgId = 0) => {
-  const syncUrl = `${STREAM_CONFIG.LOCAL_PROXY_URL.replace('/stream', '')}/api/sync?last_id=${latestKnownMsgId}`;
+  const syncUrl = getSyncApiUrl(latestKnownMsgId);
 
   try {
     const controller = new AbortController();
@@ -242,7 +242,7 @@ export const checkTelegramChannelUpdates = async (latestKnownMsgId = 0) => {
           title_ar: title,
           title_en: title,
           speaker: 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ',
-          audio_url: `${STREAM_CONFIG.LOCAL_PROXY_URL}?msg_id=${item.telegram_msg_id}`,
+          audio_url: `${getProxyOrigin()}/stream?msg_id=${item.telegram_msg_id}`,
           telegram_url: `https://t.me/abdulham/${item.telegram_msg_id}`,
           telegram_msg_id: item.telegram_msg_id,
           file_name: item.file_name,

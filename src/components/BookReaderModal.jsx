@@ -60,6 +60,9 @@ export const BookReaderModal = ({ visible, onClose, lesson }) => {
     lesson.matn_text ||
     lesson.telegram_text ||
     `${lesson.title_am || ''}\n\n📅 ${lesson.published_at || ''}\n🔗 https://t.me/abdulham/${lesson.telegram_msg_id || ''}`;
+  const arabicCharsCount = (matnText.match(/[\u0600-\u06FF]/g) || []).length;
+  const ethiopicCharsCount = (matnText.match(/[\u1200-\u137F]/g) || []).length;
+  const isPredominantlyArabic = arabicCharsCount > ethiopicCharsCount && arabicCharsCount > 15;
 
   const openPdfDocument = async () => {
     if (isOpeningPdf) return;
@@ -219,13 +222,23 @@ export const BookReaderModal = ({ visible, onClose, lesson }) => {
 
               {/* Islamic Matn Passages */}
               <View style={[styles.matnCard, isDark && styles.matnCardDark]}>
-                <Text style={[styles.matnBodyText, { fontSize: 17 + fontSizeOffset }, isDark && styles.matnBodyDark]}>
+                <Text
+                  style={[
+                    styles.matnBodyText,
+                    { fontSize: 17 + fontSizeOffset, textAlign: isPredominantlyArabic ? 'right' : 'left' },
+                    isDark && styles.matnBodyDark,
+                  ]}
+                >
                   {matnText}
                 </Text>
               </View>
             </ScrollView>
           ) : (
-            <View style={styles.pdfInfoContainer}>
+            <ScrollView
+              style={styles.textScrollView}
+              contentContainerStyle={styles.pdfInfoContainer}
+              showsVerticalScrollIndicator={false}
+            >
               <View style={styles.pdfHeroIcon}>
                 <Ionicons name="document-text" size={64} color="#0D9488" />
               </View>
@@ -318,7 +331,7 @@ export const BookReaderModal = ({ visible, onClose, lesson }) => {
                   </Text>
                 </TouchableOpacity>
               )}
-            </View>
+            </ScrollView>
           )}
         </View>
 
@@ -530,7 +543,7 @@ const styles = StyleSheet.create({
     color: '#E2E8F0',
   },
   pdfInfoContainer: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,

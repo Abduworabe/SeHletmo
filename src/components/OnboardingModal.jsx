@@ -61,8 +61,8 @@ export const OnboardingModal = () => {
                   key={l.code}
                   style={[
                     styles.langCard,
-                    language === l.code && styles.langCardSelected,
                     isDark && styles.langCardDark,
+                    language === l.code && (isDark ? styles.langCardSelectedDark : styles.langCardSelected),
                     isRTL && styles.rtlRow,
                   ]}
                   onPress={() => setLanguage(l.code)}
@@ -96,7 +96,7 @@ export const OnboardingModal = () => {
 
         {step === 2 && (
           <View style={styles.stepContent}>
-            <View style={styles.featureBox}>
+            <View style={[styles.featureBox, isDark && styles.langCardDark]}>
               <View style={styles.featureRow}>
                 <Ionicons name="notifications-outline" size={26} color="#0D9488" />
                 <View style={{ flex: 1 }}>
@@ -235,6 +235,10 @@ const styles = StyleSheet.create({
   langCardSelected: {
     borderColor: '#0D9488',
     backgroundColor: '#F0FDFA',
+  },
+  langCardSelectedDark: {
+    borderColor: '#14B8A6',
+    backgroundColor: '#0F2926',
   },
   radioOuter: {
     width: 22,

@@ -1,10 +1,11 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { getLessonAudioUrl, STREAM_CONFIG } from '../config/streamConfig';
+import { getLessonAudioUrl, getPdfUrl, getProxyOrigin, STREAM_CONFIG } from '../config/streamConfig';
 
 const STATE_FILENAME = 'app_state_v1.json';
 const AUDIO_DIR_NAME = 'offline_audio';
 const PDF_DIR_NAME = 'offline_pdfs';
+const KNOWN_AUDIO_EXTS = ['.mp3', '.m4a', '.ogg', '.opus', '.amr', '.3gpp', '.wav', '.aac'];
 
 function getAudioDirectory() {
   return new Directory(Paths.document, AUDIO_DIR_NAME);
@@ -22,7 +23,7 @@ function ensureDirectory(dir) {
 
 export function getAudioFilenameForLesson(lesson) {
   const safeId = String(lesson?.id || lesson?.telegram_msg_id || 'lesson').replace(/[^a-zA-Z0-9_-]+/g, '_');
-  const extMatch = String(lesson?.file_name || '').match(/\.(mp3|m4a|ogg|opus|wav|aac)$/i);
+  const extMatch = String(lesson?.file_name || '').match(/\.(mp3|m4a|ogg|opus|amr|3gpp|wav|aac)$/i);
   const ext = extMatch ? extMatch[0].toLowerCase() : '.mp3';
   return `${safeId}${ext}`;
 }
@@ -40,10 +41,12 @@ export function getLocalAudioUriIfExists(lesson) {
     if (f.exists && f.size > 1024) {
       return f.uri;
     }
-    // Also check .mp3 fallback if lesson had different extension metadata
-    const mp3File = new File(dir, `${String(lesson.id || 'lesson').replace(/[^a-zA-Z0-9_-]+/g, '_')}.mp3`);
-    if (mp3File.exists && mp3File.size > 1024) {
-      return mp3File.uri;
+    const safeId = String(lesson.id || lesson.telegram_msg_id || 'lesson').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    for (const ext of KNOWN_AUDIO_EXTS) {
+      const candidate = new File(dir, `${safeId}${ext}`);
+      if (candidate.exists && candidate.size > 1024) {
+        return candidate.uri;
+      }
     }
   } catch {
     return null;
@@ -53,7 +56,7 @@ export function getLocalAudioUriIfExists(lesson) {
 
 export async function downloadLessonAudioToDisk(lesson, onProgress) {
   if (!lesson) throw new Error('Lesson missing');
-  const remoteUrl = lesson.answer_audio_url || getLessonAudioUrl(lesson);
+  const remoteUrl = getLessonAudioUrl(lesson);
   if (!remoteUrl || !remoteUrl.startsWith('http')) {
     throw new Error('No remote audio URL available');
   }
@@ -100,6 +103,14 @@ export function deleteOfflineAudioFile(lesson) {
   try {
     const f = getOfflineAudioFile(lesson);
     if (f.exists) f.delete();
+    const dir = getAudioDirectory();
+    if (dir.exists) {
+      const safeId = String(lesson?.id || lesson?.telegram_msg_id || 'lesson').replace(/[^a-zA-Z0-9_-]+/g, '_');
+      for (const ext of KNOWN_AUDIO_EXTS) {
+        const candidate = new File(dir, `${safeId}${ext}`);
+        if (candidate.exists) candidate.delete();
+      }
+    }
   } catch {
     // ignore
   }
@@ -130,7 +141,7 @@ export function scanOfflineAudioDirectory() {
     const items = dir.list();
     for (const item of items) {
       if (item && 'size' in item && item.exists && item.size > 1024) {
-        const baseId = item.name.replace(/\.(mp3|m4a|ogg|opus|wav|aac)$/i, '');
+        const baseId = item.name.replace(/\.(mp3|m4a|ogg|opus|amr|3gpp|wav|aac)$/i, '');
         downloadedMap[baseId] = item.uri;
         sizeMap[baseId] = item.size;
         totalBytes += item.size;
@@ -186,6 +197,7 @@ export function getLocalPdfFileIfExists(pdfUrl, fallbackTitle = 'document') {
 
 export async function downloadPdfToOfflineStorage(pdfUrl, fallbackTitle = 'Kitab PDF') {
   if (!pdfUrl) throw new Error('PDF URL missing');
+  const resolvedUrl = getPdfUrl(pdfUrl);
   const existing = getLocalPdfFileIfExists(pdfUrl, fallbackTitle);
   const dir = getPdfDirectory();
   ensureDirectory(dir);
@@ -196,7 +208,7 @@ export async function downloadPdfToOfflineStorage(pdfUrl, fallbackTitle = 'Kitab
     return targetFile;
   }
 
-  const downloaded = await File.downloadFileAsync(pdfUrl, targetFile, { idempotent: true });
+  const downloaded = await File.downloadFileAsync(resolvedUrl, targetFile, { idempotent: true });
   if (!downloaded.exists || downloaded.size <= 1024) {
     try {
       if (downloaded.exists) downloaded.delete();
@@ -206,6 +218,18 @@ export async function downloadPdfToOfflineStorage(pdfUrl, fallbackTitle = 'Kitab
     throw new Error('Failed to download valid PDF file');
   }
   return downloaded;
+}
+
+export function clearAllOfflinePdfFiles() {
+  try {
+    const dir = getPdfDirectory();
+    if (dir.exists) {
+      dir.delete();
+    }
+    ensureDirectory(dir);
+  } catch {
+    // ignore
+  }
 }
 
 export function deleteOfflinePdfFile(pdfUrl, fallbackTitle = 'document') {
@@ -267,7 +291,7 @@ export async function checkNetworkConnectivity() {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 3500);
   try {
-    const healthUrl = STREAM_CONFIG.LOCAL_PROXY_URL.replace('/stream', '/health');
+    const healthUrl = `${getProxyOrigin()}/health`;
     const res = await fetch(healthUrl, {
       method: 'GET',
       signal: controller.signal,

@@ -17,13 +17,33 @@ export const Header = ({ onOpenProfile }) => {
   } = useApp();
   const isDark = theme === 'dark';
 
-  // Hijri + Gregorian representation (FR-APP-72)
-  const hijriString =
-    language === 'ar'
-      ? '١٤ جمادى الأولى • ٢٣ نوفمبر'
-      : language === 'am'
-      ? '14 ጁማደል ኡላ • 23 ኖቬምበር'
-      : '14 Jumada al-Awwal • 23 Nov';
+  // Dynamic Hijri + Gregorian date display
+  const hijriString = React.useMemo(() => {
+    const now = new Date();
+    const gregMonthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const gregMonthsAm = ['ጃን', 'ፌብ', 'ማር', 'ኤፕ', 'ሜይ', 'ጁን', 'ጁላ', 'ኦገ', 'ሴፕ', 'ኦክ', 'ኖቬ', 'ዲሴ'];
+    const gregPart =
+      language === 'am'
+        ? `${now.getDate()} ${gregMonthsAm[now.getMonth()]}`
+        : `${now.getDate()} ${gregMonthsEn[now.getMonth()]}`;
+    try {
+      const locale = language === 'ar' ? 'ar-SA-u-ca-islamic-umalqura' : 'en-u-ca-islamic-umalqura';
+      const hijriFmt = new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'long',
+      }).format(now);
+      if (hijriFmt && hijriFmt !== 'Invalid Date') {
+        return `${hijriFmt} • ${gregPart}`;
+      }
+    } catch {
+      // Fallback cleanly if Hermes Intl calendar isn't compiled
+    }
+    return now.toLocaleDateString(language === 'ar' ? 'ar' : 'en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    });
+  }, [language]);
 
   const cycleLanguage = () => {
     if (language === 'am') setLanguage('ar');

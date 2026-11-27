@@ -9,10 +9,12 @@ import {
   Share,
   Modal,
   RefreshControl,
+  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
+import { normalizeSearchText } from '../utils/textUtils';
 
 export const NewsFatwaScreen = () => {
   const {
@@ -26,6 +28,7 @@ export const NewsFatwaScreen = () => {
     downloadedIds,
     downloadProgress,
     startDownload,
+    syncWithTelegram,
   } = useApp();
 
   const { playLesson, currentLesson, isPlaying, togglePlayPause } = useAudioPlayer();
@@ -33,6 +36,7 @@ export const NewsFatwaScreen = () => {
 
   const [activeTab, setActiveTab] = useState('news'); // 'news' | 'fatwa'
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedFatwaFilter, setSelectedFatwaFilter] = useState('all');
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [selectedNewsDetail, setSelectedNewsDetail] = useState(null);
   const [expandedFatwaId, setExpandedFatwaId] = useState(fatwas?.[0]?.id || null);
@@ -51,9 +55,10 @@ export const NewsFatwaScreen = () => {
 
   const [refreshing, setRefreshing] = useState(false);
 
-  const onRefresh = () => {
+  const onRefresh = async () => {
     setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 800);
+    await syncWithTelegram(true);
+    setRefreshing(false);
   };
 
   const shareItem = async (title, content) => {
@@ -62,8 +67,8 @@ export const NewsFatwaScreen = () => {
         language === 'ar'
           ? 'المصدر: تطبيق الدروس الإسلامية (مكتب الشيخ)'
           : language === 'am'
-          ? 'ምንጭ፡ የኢስላማዊ ትምህርቶች መተግበሪያ (የሸይኹ ቢሮ)'
-          : 'Source: Islamic Lessons App (Office of the Sheikh)';
+            ? 'ምንጭ፡ የኢስላማዊ ትምህርቶች መተግበሪያ (የሸይኹ ቢሮ)'
+            : 'Source: Islamic Lessons App (Office of the Sheikh)';
 
       await Share.share({
         title,
@@ -74,15 +79,28 @@ export const NewsFatwaScreen = () => {
     }
   };
 
+  const fatwaFilters = [
+    { key: 'all', label: language === 'ar' ? 'الكل' : language === 'am' ? 'ሁሉም' : 'All' },
+    { key: 'audio', label: language === 'ar' ? 'صوتي' : language === 'am' ? '🎧 በድምፅ' : '🎧 Audio' },
+    { key: 'aqeedah', label: language === 'ar' ? 'العقيدة والمنهج' : language === 'am' ? 'ዐቂዳና መንሐጅ' : 'Aqeedah' },
+    { key: 'fiqh', label: language === 'ar' ? 'الفقه والعبادات' : language === 'am' ? 'ፊቅህና ኢባዳ' : 'Fiqh' },
+    { key: 'family', label: language === 'ar' ? 'الأسرة والمرأة' : language === 'am' ? 'ቤተሰብና ሴቶች' : 'Family' },
+  ];
+
+  const normalizedQ = normalizeSearchText(searchQuery);
   const filteredFatwas = (fatwas || []).filter((f) => {
-    const q = searchQuery.toLowerCase();
+    if (selectedFatwaFilter === 'audio' && !f.answer_audio_url) return false;
+    if (selectedFatwaFilter === 'aqeedah' && !String(f.categoryName || '').includes('ዐቂዳና መንሐጅ')) return false;
+    if (selectedFatwaFilter === 'fiqh' && !String(f.categoryName || '').includes('ፊቅህና ኢባዳ')) return false;
+    if (selectedFatwaFilter === 'family' && !String(f.categoryName || '').includes('ቤተሰብ')) return false;
+
+    if (!normalizedQ) return true;
     return (
-      !searchQuery ||
-      f.question_am?.toLowerCase().includes(q) ||
-      f.question_ar?.includes(q) ||
-      f.question_en?.toLowerCase().includes(q) ||
-      f.answer_am?.toLowerCase().includes(q) ||
-      f.answer_ar?.includes(q)
+      normalizeSearchText(f.question_am).includes(normalizedQ) ||
+      normalizeSearchText(f.question_ar).includes(normalizedQ) ||
+      normalizeSearchText(f.question_en).includes(normalizedQ) ||
+      normalizeSearchText(f.answer_am).includes(normalizedQ) ||
+      normalizeSearchText(f.answer_ar).includes(normalizedQ)
     );
   });
 
@@ -91,7 +109,7 @@ export const NewsFatwaScreen = () => {
       {/* Top Segmented Tabs */}
       <View style={[styles.segmentContainer, isDark && styles.segmentDark, isRTL && styles.rtlRow]}>
         <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'news' && styles.segmentBtnActive]}
+          style={[styles.segmentBtn, activeTab === 'news' && (isDark ? styles.segmentBtnActiveDark : styles.segmentBtnActive)]}
           onPress={() => setActiveTab('news')}
         >
           <Text
@@ -106,7 +124,7 @@ export const NewsFatwaScreen = () => {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'fatwa' && styles.segmentBtnActive]}
+          style={[styles.segmentBtn, activeTab === 'fatwa' && (isDark ? styles.segmentBtnActiveDark : styles.segmentBtnActive)]}
           onPress={() => setActiveTab('fatwa')}
         >
           <Text
@@ -203,7 +221,7 @@ export const NewsFatwaScreen = () => {
           </View>
         )}
 
-        {/* Fatwa Tab Content (FR-APP-60 to 62) */}
+        {/* Fatwa Tab Content */}
         {activeTab === 'fatwa' && (
           <View>
             {/* Search Input */}
@@ -216,7 +234,44 @@ export const NewsFatwaScreen = () => {
                 value={searchQuery}
                 onChangeText={setSearchQuery}
               />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity onPress={() => setSearchQuery('')}>
+                  <Ionicons name="close-circle" size={18} color="#94A3B8" />
+                </TouchableOpacity>
+              )}
             </View>
+
+            {/* Category Filter Chips */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={[styles.fatwaChipRow, isRTL && { flexDirection: 'row-reverse' }]}
+            >
+              {fatwaFilters.map((flt) => {
+                const isActive = selectedFatwaFilter === flt.key;
+                return (
+                  <TouchableOpacity
+                    key={flt.key}
+                    style={[
+                      styles.fatwaFilterChip,
+                      isDark && styles.searchBarDark,
+                      isActive && styles.fatwaFilterChipActive,
+                    ]}
+                    onPress={() => setSelectedFatwaFilter(flt.key)}
+                  >
+                    <Text
+                      style={[
+                        styles.fatwaFilterText,
+                        isDark && styles.textMutedDark,
+                        isActive && styles.fatwaFilterTextActive,
+                      ]}
+                    >
+                      {flt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
 
             {filteredFatwas.map((fatwa) => {
               const isExpanded = expandedFatwaId === fatwa.id;
@@ -250,7 +305,11 @@ export const NewsFatwaScreen = () => {
               return (
                 <View
                   key={fatwa.id}
-                  style={[styles.fatwaCard, isDark && styles.fatwaCardDark]}
+                  style={[
+                    styles.fatwaCard,
+                    isDark && styles.fatwaCardDark,
+                    isThisPlaying && { borderColor: '#0D9488', borderWidth: 1.5 },
+                  ]}
                 >
                   <TouchableOpacity
                     style={[styles.fatwaHeader, isRTL && styles.rtlRow]}
@@ -311,8 +370,8 @@ export const NewsFatwaScreen = () => {
                                 ? language === 'ar'
                                   ? 'إيقاف مؤقت'
                                   : language === 'am'
-                                  ? 'ለጊዜው አቁም'
-                                  : 'Pause Audio'
+                                    ? 'ለጊዜው አቁም'
+                                    : 'Pause Audio'
                                 : t.listenAnswer}
                             </Text>
                           </TouchableOpacity>
@@ -344,8 +403,8 @@ export const NewsFatwaScreen = () => {
                               {downloadProgress?.[fatwa.id]
                                 ? `${downloadProgress[fatwa.id]}%`
                                 : downloadedIds?.has(fatwa.id)
-                                ? 'Offline'
-                                : t.download}
+                                  ? 'Offline'
+                                  : t.download}
                             </Text>
                           </TouchableOpacity>
                         )}
@@ -393,8 +452,8 @@ export const NewsFatwaScreen = () => {
                     {language === 'ar'
                       ? item.day_ar || item.day
                       : language === 'am'
-                      ? item.day_am || item.day
-                      : item.day_en || item.day}
+                        ? item.day_am || item.day
+                        : item.day_en || item.day}
                   </Text>
                   <Text style={styles.scheduleTime}>{item.time}</Text>
                 </View>
@@ -402,8 +461,8 @@ export const NewsFatwaScreen = () => {
                   {language === 'ar'
                     ? item.topic_ar || item.subject
                     : language === 'am'
-                    ? item.topic_am || item.subject
-                    : item.topic_en || item.subject}
+                      ? item.topic_am || item.subject
+                      : item.topic_en || item.subject}
                 </Text>
                 <Text style={[styles.schedulePlace, isDark && styles.textMutedDark]}>
                   📍 {item.place || 'መርከዝ ለተሞ / @abdulham'}
@@ -439,7 +498,7 @@ export const NewsFatwaScreen = () => {
             </View>
 
             <ScrollView contentContainerStyle={{ padding: 20 }}>
-              <View style={styles.detailBannerBox}>
+              <View style={[styles.detailBannerBox, isDark && styles.newsCardDark]}>
                 <Ionicons name="newspaper-outline" size={48} color="#0D9488" />
               </View>
 
@@ -463,7 +522,7 @@ export const NewsFatwaScreen = () => {
                 {getBody(selectedNewsDetail)}
               </Text>
 
-              <View style={{ marginTop: 24, alignItems: 'center' }}>
+              <View style={{ marginTop: 24, flexDirection: 'row', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <TouchableOpacity
                   style={styles.detailShareBtn}
                   onPress={() =>
@@ -473,6 +532,18 @@ export const NewsFatwaScreen = () => {
                   <Ionicons name="share-social-outline" size={18} color="#FFFFFF" />
                   <Text style={styles.detailShareBtnText}>{t.copyShare}</Text>
                 </TouchableOpacity>
+
+                {selectedNewsDetail.telegram_msg_id && (
+                  <TouchableOpacity
+                    style={[styles.detailShareBtn, { backgroundColor: '#0284C7' }]}
+                    onPress={() =>
+                      Linking.openURL(`https://t.me/abdulham/${selectedNewsDetail.telegram_msg_id}`).catch(() => { })
+                    }
+                  >
+                    <Ionicons name="paper-plane-outline" size={18} color="#FFFFFF" />
+                    <Text style={styles.detailShareBtnText}>@abdulham</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             </ScrollView>
           </View>
@@ -517,6 +588,37 @@ const styles = StyleSheet.create({
   segmentBtnActive: {
     backgroundColor: '#FFFFFF',
     elevation: 2,
+  },
+  segmentBtnActiveDark: {
+    backgroundColor: '#0F2926',
+    borderWidth: 1,
+    borderColor: '#0D9488',
+  },
+  fatwaChipRow: {
+    gap: 8,
+    marginBottom: 14,
+    paddingVertical: 2,
+  },
+  fatwaFilterChip: {
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  fatwaFilterChipActive: {
+    backgroundColor: '#0D9488',
+    borderColor: '#0D9488',
+  },
+  fatwaFilterText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  fatwaFilterTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
   },
   segmentText: {
     fontSize: 14,
@@ -706,8 +808,10 @@ const styles = StyleSheet.create({
   },
   fatwaActions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
   audioAnswerBtn: {
     flexDirection: 'row',

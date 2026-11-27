@@ -4,13 +4,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 
 export const TabBar = () => {
-  const { activeTab, setActiveTab, t, isRTL, theme, downloadedIds } = useApp();
+  const { activeTab, setActiveTab, t, isRTL, theme, downloadedIds, savedPdfNames } = useApp();
   const isDark = theme === 'dark';
+  const offlineTotalCount = (downloadedIds?.size || 0) + (savedPdfNames?.size || 0);
 
   const tabs = [
     { key: 'home', label: t.home, icon: 'home-outline', iconActive: 'home' },
     { key: 'library', label: t.library, icon: 'library-outline', iconActive: 'library' },
-    { key: 'downloads', label: t.downloads, icon: 'arrow-down-circle-outline', iconActive: 'arrow-down-circle', badge: downloadedIds?.size || 0 },
+    { key: 'downloads', label: t.downloads, icon: 'arrow-down-circle-outline', iconActive: 'arrow-down-circle', badge: offlineTotalCount },
     { key: 'newsFatwa', label: t.newsFatwa, icon: 'newspaper-outline', iconActive: 'newspaper' },
     { key: 'more', label: t.more, icon: 'ellipsis-horizontal-circle-outline', iconActive: 'ellipsis-horizontal-circle' },
   ];

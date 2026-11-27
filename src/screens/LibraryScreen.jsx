@@ -6,6 +6,8 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
+  TextInput,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
@@ -13,6 +15,7 @@ import { useAudioPlayer } from '../context/AudioPlayerContext';
 import { BookReaderModal } from '../components/BookReaderModal';
 import { getBookCover } from '../data/bookCovers';
 import { openPdfWithExternalReader } from '../utils/pdfOpener';
+import { normalizeSearchText } from '../utils/textUtils';
 
 export const LibraryScreen = () => {
   const {
@@ -26,6 +29,7 @@ export const LibraryScreen = () => {
     pdfs,
     downloadedIds,
     downloadProgress,
+    activeSeriesDownloadId,
     startDownload,
     downloadWholeSeries,
     completedLessonIds,
@@ -46,6 +50,8 @@ export const LibraryScreen = () => {
   const isDark = theme === 'dark';
 
   const [readingLesson, setReadingLesson] = useState(null);
+  const [libraryQuery, setLibraryQuery] = useState('');
+  const [sortAsc, setSortAsc] = useState(true);
 
   const selectedCategory = selectedLibraryCategoryId
     ? (categories || []).find((c) => c.id === selectedLibraryCategoryId) || null
@@ -73,11 +79,16 @@ export const LibraryScreen = () => {
     return item.description_en || item.description || '';
   };
 
-  // If a series is selected, show series detail page (FR-APP-12)
+  // If a series is selected, show series detail page
   if (selectedSeries) {
     const seriesLessons = (lessons || [])
       .filter((l) => l.seriesId === selectedSeries.id)
-      .sort((a, b) => (a.part || 0) - (b.part || 0));
+      .sort((a, b) =>
+        sortAsc
+          ? (a.part || 0) - (b.part || 0)
+          : (b.part || 0) - (a.part || 0)
+      );
+    const isDownloadingThisSeries = activeSeriesDownloadId === selectedSeries.id;
     const seriesProg = getSeriesProgress
       ? getSeriesProgress(selectedSeries.id)
       : { completed: 0, total: selectedSeries.total_parts || seriesLessons.length, percent: 0 };
@@ -135,17 +146,24 @@ export const LibraryScreen = () => {
           {/* Download Whole Series & Open Kitab PDF Buttons */}
           <View style={[styles.heroActionRow, isRTL && styles.rtlRow]}>
             <TouchableOpacity
-              style={styles.downloadSeriesBtn}
+              style={[styles.downloadSeriesBtn, isDownloadingThisSeries && { opacity: 0.8 }]}
               onPress={() => downloadWholeSeries(selectedSeries.id)}
+              disabled={isDownloadingThisSeries}
               activeOpacity={0.8}
             >
-              <Ionicons name="cloud-download-outline" size={18} color="#FFFFFF" />
+              {isDownloadingThisSeries ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Ionicons name="cloud-download-outline" size={18} color="#FFFFFF" />
+              )}
               <Text style={styles.downloadSeriesText}>
-                {language === 'ar'
-                  ? 'تحميل السلسلة'
-                  : language === 'am'
-                    ? 'ሁሉንም አውርድ'
-                    : 'Download All'}
+                {isDownloadingThisSeries
+                  ? language === 'am' ? 'በማውረድ ላይ...' : 'Downloading...'
+                  : language === 'ar'
+                    ? 'تحميل السلسلة'
+                    : language === 'am'
+                      ? 'ሁሉንም አውርድ'
+                      : 'Download All'}
               </Text>
             </TouchableOpacity>
 
@@ -171,10 +189,21 @@ export const LibraryScreen = () => {
           </View>
         </View>
 
-        {/* Lessons List in Series */}
-        <Text style={[styles.sectionHeading, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}>
-          {t.lessonCount} ({seriesLessons.length})
-        </Text>
+        {/* Lessons List Header + Sort Toggle */}
+        <View style={[styles.lessonListHeaderRow, isRTL && styles.rtlRow]}>
+          <Text style={[styles.sectionHeading, { marginBottom: 0 }, isDark && styles.textLight]}>
+            {t.lessonCount} ({seriesLessons.length})
+          </Text>
+          <TouchableOpacity
+            style={[styles.sortPill, isDark && styles.filterBarDark]}
+            onPress={() => setSortAsc((prev) => !prev)}
+          >
+            <Ionicons name={sortAsc ? 'arrow-up' : 'arrow-down'} size={13} color="#0D9488" />
+            <Text style={styles.sortPillText}>
+              {sortAsc ? (language === 'am' ? 'ከ 1 → መጨረሻ' : '1 → N') : (language === 'am' ? 'የቅርብ መጀመሪያ' : 'N → 1')}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
         {seriesLessons.map((lesson) => {
           const isCurrent = currentLesson?.id === lesson.id;
@@ -187,7 +216,7 @@ export const LibraryScreen = () => {
               style={[
                 styles.lessonItem,
                 isDark && styles.lessonItemDark,
-                isCurrent && styles.lessonItemCurrent,
+                isCurrent && (isDark ? styles.lessonItemCurrentDark : styles.lessonItemCurrent),
                 isRTL && styles.rtlRow,
               ]}
               onPress={() => playLesson(lesson)}
@@ -270,21 +299,43 @@ export const LibraryScreen = () => {
     );
   }
 
-  // Filtered series when a category is selected
-  const displaySeries = selectedCategory
+  // Filtered series & PDFs with search support
+  const nq = normalizeSearchText(libraryQuery);
+  const displaySeries = (selectedCategory
     ? (series || []).filter((s) => s.categoryId === selectedCategory.id)
-    : (series || []);
+    : (series || [])
+  ).filter(
+    (s) =>
+      !nq ||
+      normalizeSearchText(s.title_am).includes(nq) ||
+      normalizeSearchText(s.title_ar).includes(nq) ||
+      normalizeSearchText(s.title_en).includes(nq) ||
+      normalizeSearchText(s.author).includes(nq)
+  );
 
   const standaloneLessons = selectedCategory
-    ? (lessons || []).filter((l) => l.categoryId === selectedCategory.id && !l.seriesId)
+    ? (lessons || []).filter(
+        (l) =>
+          l.categoryId === selectedCategory.id &&
+          !l.seriesId &&
+          (!nq || normalizeSearchText(l.title_am).includes(nq))
+      )
     : [];
+
+  const filteredPdfs = (pdfs || []).filter(
+    (p) =>
+      !nq ||
+      normalizeSearchText(p.title_am).includes(nq) ||
+      normalizeSearchText(p.description).includes(nq) ||
+      normalizeSearchText(p.filename).includes(nq)
+  );
 
   return (
     <View style={[styles.container, isDark && styles.containerDark]}>
       {/* Top Segmented Controls */}
       <View style={[styles.segmentContainer, isDark && styles.segmentDark, isRTL && styles.rtlRow]}>
         <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'categories' && styles.segmentBtnActive]}
+          style={[styles.segmentBtn, activeTab === 'categories' && (isDark ? styles.segmentBtnActiveDark : styles.segmentBtnActive)]}
           onPress={() => {
             setActiveTab('categories');
             setSelectedCategory(null);
@@ -302,7 +353,7 @@ export const LibraryScreen = () => {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'series' && styles.segmentBtnActive]}
+          style={[styles.segmentBtn, activeTab === 'series' && (isDark ? styles.segmentBtnActiveDark : styles.segmentBtnActive)]}
           onPress={() => {
             setActiveTab('series');
             setSelectedCategory(null);
@@ -320,7 +371,7 @@ export const LibraryScreen = () => {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'pdfs' && styles.segmentBtnActive]}
+          style={[styles.segmentBtn, activeTab === 'pdfs' && (isDark ? styles.segmentBtnActiveDark : styles.segmentBtnActive)]}
           onPress={() => {
             setActiveTab('pdfs');
             setSelectedCategory(null);
@@ -337,6 +388,29 @@ export const LibraryScreen = () => {
           </Text>
         </TouchableOpacity>
       </View>
+
+      {/* Library Filter Search Bar */}
+      {(activeTab === 'series' || activeTab === 'pdfs' || selectedCategory) && (
+        <View style={[styles.librarySearchBar, isDark && styles.segmentDark, isRTL && styles.rtlRow]}>
+          <Ionicons name="search" size={17} color="#94A3B8" />
+          <TextInput
+            style={[styles.librarySearchInput, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}
+            placeholder={
+              activeTab === 'pdfs'
+                ? language === 'am' ? 'PDF ኪታብ ይፈልጉ...' : 'Filter PDFs...'
+                : language === 'am' ? 'ኪታብ ወይም ደርስ ይፈልጉ...' : 'Filter series or lessons...'
+            }
+            placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+            value={libraryQuery}
+            onChangeText={setLibraryQuery}
+          />
+          {libraryQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setLibraryQuery('')}>
+              <Ionicons name="close-circle" size={17} color="#94A3B8" />
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {/* Selected Category Filter Indicator */}
@@ -424,7 +498,7 @@ export const LibraryScreen = () => {
                       style={[
                         styles.lessonItem,
                         isDark && styles.lessonItemDark,
-                        isCurrent && styles.lessonItemCurrent,
+                        isCurrent && (isDark ? styles.lessonItemCurrentDark : styles.lessonItemCurrent),
                         isRTL && styles.rtlRow,
                       ]}
                       onPress={() => playLesson(lesson)}
@@ -492,9 +566,9 @@ export const LibraryScreen = () => {
         {activeTab === 'pdfs' && (
           <View>
             <Text style={[styles.sectionHeading, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}>
-              {language === 'ar' ? 'الكتب والرسائل المتاحة (PDF)' : language === 'am' ? 'የሸይኹ ኪታቦችና ረድዶች (PDF)' : 'Authentic Kitab & Treatise PDFs'} ({(pdfs || []).length})
+              {language === 'ar' ? 'الكتب والرسائل المتاحة (PDF)' : language === 'am' ? 'የሸይኹ ኪታቦችና ረድዶች (PDF)' : 'Authentic Kitab & Treatise PDFs'} ({filteredPdfs.length})
             </Text>
-            {pdfs && pdfs.map((pdf) => {
+            {filteredPdfs.map((pdf) => {
               const title = getTitle(pdf);
               const isSaved = isPdfOfflineSaved(pdf.pdf_url, title);
               const isSaving = Boolean(downloadingPdfUrls?.[pdf.pdf_url]);
@@ -614,6 +688,51 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 2,
     elevation: 2,
+  },
+  segmentBtnActiveDark: {
+    backgroundColor: '#0F2926',
+    borderWidth: 1,
+    borderColor: '#0D9488',
+  },
+  librarySearchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginBottom: 8,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 40,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 8,
+  },
+  librarySearchInput: {
+    flex: 1,
+    fontSize: 13,
+    color: '#0F172A',
+  },
+  lessonListHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  sortPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F0FDFA',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#CCFBF1',
+  },
+  sortPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0D9488',
   },
   segmentText: {
     fontSize: 14,
@@ -819,6 +938,10 @@ const styles = StyleSheet.create({
   lessonItemCurrent: {
     borderColor: '#0D9488',
     backgroundColor: '#F0FDFA',
+  },
+  lessonItemCurrentDark: {
+    borderColor: '#14B8A6',
+    backgroundColor: '#0F2926',
   },
   partBadge: {
     width: 32,

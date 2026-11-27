@@ -126,23 +126,52 @@ export const HomeScreen = ({ onOpenProfile }) => {
     setRefreshing(false);
   };
 
-  // Diacritic-insensitive search matching FR-APP-40 and FR-APP-41
   const normalizedQuery = normalizeSearchText(searchQuery);
   const safeLessons = lessons || [];
-  const filteredLessons = searchQuery
+  const filteredLessons = normalizedQuery
     ? safeLessons.filter((l) => {
       const titleAm = normalizeSearchText(l.title_am);
       const titleAr = normalizeSearchText(l.title_ar);
       const titleEn = normalizeSearchText(l.title_en);
       const speaker = normalizeSearchText(l.speaker);
+      const book = normalizeSearchText(l.book_title);
       return (
         titleAm.includes(normalizedQuery) ||
         titleAr.includes(normalizedQuery) ||
         titleEn.includes(normalizedQuery) ||
-        speaker.includes(normalizedQuery)
+        speaker.includes(normalizedQuery) ||
+        book.includes(normalizedQuery)
       );
     })
     : safeLessons;
+
+  const filteredSeries = normalizedQuery
+    ? (series || []).filter(
+        (s) =>
+          normalizeSearchText(s.title_am).includes(normalizedQuery) ||
+          normalizeSearchText(s.title_ar).includes(normalizedQuery) ||
+          normalizeSearchText(s.title_en).includes(normalizedQuery) ||
+          normalizeSearchText(s.author).includes(normalizedQuery)
+      )
+    : [];
+
+  const filteredPdfs = normalizedQuery
+    ? (pdfs || []).filter(
+        (p) =>
+          normalizeSearchText(p.title_am).includes(normalizedQuery) ||
+          normalizeSearchText(p.description).includes(normalizedQuery) ||
+          normalizeSearchText(p.filename).includes(normalizedQuery)
+      )
+    : [];
+
+  const filteredFatwas = normalizedQuery
+    ? (fatwas || []).filter(
+        (f) =>
+          normalizeSearchText(f.question_am).includes(normalizedQuery) ||
+          normalizeSearchText(f.answer_am).includes(normalizedQuery) ||
+          normalizeSearchText(f.categoryName).includes(normalizedQuery)
+      )
+    : [];
 
   const displayedLessons = searchQuery
     ? filteredLessons.slice(0, 25)
@@ -156,6 +185,20 @@ export const HomeScreen = ({ onOpenProfile }) => {
   const continuePercent = Math.min(100, Math.round((continuePos / continueTotal) * 100));
   const currentRank = getStudentRank ? getStudentRank(userXP || 0) : null;
   const activeInsight = EDUCATIONAL_INSIGHTS[insightIndex % EDUCATIONAL_INSIGHTS.length];
+
+  const openLibraryCategories = () => {
+    setSelectedLibraryCategoryId(null);
+    setSelectedLibrarySeriesId(null);
+    setLibraryTab('categories');
+    setActiveTab('library');
+  };
+
+  const openLibrarySeries = () => {
+    setSelectedLibraryCategoryId(null);
+    setSelectedLibrarySeriesId(null);
+    setLibraryTab('series');
+    setActiveTab('library');
+  };
 
   const openLibraryPdfs = () => {
     setSelectedLibraryCategoryId(null);
@@ -218,7 +261,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
           <View style={[styles.kpiGrid, isRTL && styles.rtlRow]}>
             <TouchableOpacity
               style={styles.kpiItem}
-              onPress={() => setActiveTab('library')}
+              onPress={openLibraryCategories}
               activeOpacity={0.8}
             >
               <Text style={styles.kpiNum}>{safeLessons.length}</Text>
@@ -229,12 +272,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
 
             <TouchableOpacity
               style={styles.kpiItem}
-              onPress={() => {
-                setSelectedLibraryCategoryId(null);
-                setSelectedLibrarySeriesId(null);
-                setLibraryTab('series');
-                setActiveTab('library');
-              }}
+              onPress={openLibrarySeries}
               activeOpacity={0.8}
             >
               <Text style={styles.kpiNum}>{(series || []).length}</Text>
@@ -367,7 +405,19 @@ export const HomeScreen = ({ onOpenProfile }) => {
             color="#0D9488"
           />
           <Text style={styles.syncBtnText}>
-            {isSyncing ? '...' : isOffline ? 'Reconnect' : 'አድስ (Sync)'}
+            {isSyncing
+              ? '...'
+              : isOffline
+                ? language === 'ar'
+                  ? 'إعادة الاتصال'
+                  : language === 'am'
+                    ? 'እንደገና ሞክር'
+                    : 'Reconnect'
+                : language === 'ar'
+                  ? 'تحديث'
+                  : language === 'am'
+                    ? 'አድስ (Sync)'
+                    : 'Sync'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -405,7 +455,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
           </Text>
 
           <TouchableOpacity
-            style={styles.insightCtaBtn}
+            style={[styles.insightCtaBtn, isRTL && styles.rtlRow, isRTL && { alignSelf: 'flex-end' }]}
             onPress={() => navigateToCategory(activeInsight.categoryId)}
             activeOpacity={0.8}
           >
@@ -639,12 +689,101 @@ export const HomeScreen = ({ onOpenProfile }) => {
         </View>
       )}
 
-      {/* Category Shortcuts Row (FR-APP-02 & FR-APP-16) */}
+      {/* Global Search Matched Series, Fatwas & PDFs */}
+      {Boolean(normalizedQuery) && (
+        <View style={styles.section}>
+          {filteredSeries.length > 0 && (
+            <View style={{ marginBottom: 14 }}>
+              <Text style={[styles.sectionTitle, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}>
+                {language === 'ar' ? `السلاسل المطابقة (${filteredSeries.length})` : language === 'am' ? `የተገኙ ኪታቦች (${filteredSeries.length})` : `Matching Series (${filteredSeries.length})`}
+              </Text>
+              {filteredSeries.slice(0, 6).map((s) => (
+                <TouchableOpacity
+                  key={s.id}
+                  style={[styles.seriesCard, isDark && styles.seriesCardDark, isRTL && styles.rtlRow]}
+                  onPress={() => navigateToSeries(s.id)}
+                  activeOpacity={0.8}
+                >
+                  <Image source={getBookCover(s.id)} style={styles.seriesCover} resizeMode="cover" />
+                  <View style={[styles.seriesInfo, isRTL && { alignItems: 'flex-end' }]}>
+                    <Text style={[styles.seriesTitle, isDark && styles.textLight]} numberOfLines={1}>{getTitle(s)}</Text>
+                    <Text style={[styles.seriesAuthor, isDark && styles.textMutedDark]} numberOfLines={1}>{s.author}</Text>
+                    <Text style={styles.seriesPartsText}>{s.total_parts} {t.lessonCount}</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          {filteredFatwas.length > 0 && (
+            <View style={{ marginBottom: 14 }}>
+              <Text style={[styles.sectionTitle, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}>
+                {language === 'ar' ? `الفتاوى المطابقة (${filteredFatwas.length})` : language === 'am' ? `የተገኙ ፈታዋዎች (${filteredFatwas.length})` : `Matching Fatwas (${filteredFatwas.length})`}
+              </Text>
+              {filteredFatwas.slice(0, 5).map((fw) => (
+                <TouchableOpacity
+                  key={fw.id}
+                  style={[styles.lessonCard, isDark && styles.lessonCardDark, isRTL && styles.rtlRow]}
+                  onPress={() => {
+                    if (fw.answer_audio_url) {
+                      playLesson({
+                        id: fw.id,
+                        categoryId: 'cat_fiqh',
+                        title_am: fw.question_am,
+                        title_ar: fw.question_ar,
+                        title_en: fw.question_en,
+                        speaker: fw.scholar,
+                        audio_url: fw.answer_audio_url,
+                        telegram_msg_id: fw.audio_msg_id || fw.telegram_msg_id,
+                        duration_sec: fw.duration_sec || 300,
+                        size_mb: fw.size_mb || 2.0,
+                        matn_text: fw.matn_text || fw.answer_am,
+                        published_at: fw.published_at,
+                      });
+                    } else {
+                      setActiveTab('newsFatwa');
+                    }
+                  }}
+                >
+                  <Ionicons name={fw.answer_audio_url ? 'volume-high' : 'help-circle-outline'} size={24} color="#2563EB" />
+                  <View style={[styles.lessonDetails, isRTL && { alignItems: 'flex-end' }]}>
+                    <Text style={[styles.lessonTitle, isDark && styles.textLight]} numberOfLines={2}>{fw.question_am}</Text>
+                    <Text style={[styles.metaSmall, isDark && styles.textMutedDark]}>{fw.categoryName}</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          {filteredPdfs.length > 0 && (
+            <View style={{ marginBottom: 10 }}>
+              <Text style={[styles.sectionTitle, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}>
+                {language === 'ar' ? `كتب PDF (${filteredPdfs.length})` : language === 'am' ? `የተገኙ PDF ኪታቦች (${filteredPdfs.length})` : `Matching PDF Books (${filteredPdfs.length})`}
+              </Text>
+              {filteredPdfs.slice(0, 5).map((pdf) => (
+                <TouchableOpacity
+                  key={pdf.id}
+                  style={[styles.lessonCard, isDark && styles.lessonCardDark, isRTL && styles.rtlRow]}
+                  onPress={openLibraryPdfs}
+                >
+                  <Ionicons name="document-text" size={24} color="#DC2626" />
+                  <View style={[styles.lessonDetails, isRTL && { alignItems: 'flex-end' }]}>
+                    <Text style={[styles.lessonTitle, isDark && styles.textLight]} numberOfLines={1}>{getTitle(pdf)}</Text>
+                    <Text style={[styles.metaSmall, isDark && styles.textMutedDark]}>PDF • {pdf.size_mb} MB</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* Category Shortcuts Row */}
       {!searchQuery && (
         <View style={styles.section}>
           <View style={[styles.sectionHeaderRow, isRTL && styles.rtlRow]}>
             <Text style={[styles.sectionTitle, isDark && styles.textLight]}>{t.categories}</Text>
-            <TouchableOpacity onPress={() => setActiveTab('library')}>
+            <TouchableOpacity onPress={openLibraryCategories}>
               <Text style={styles.seeAllText}>{t.all} →</Text>
             </TouchableOpacity>
           </View>
@@ -695,7 +834,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
               style={[
                 styles.lessonCard,
                 isDark && styles.lessonCardDark,
-                isCurrent && styles.lessonCardCurrent,
+                isCurrent && (isDark ? styles.lessonCardCurrentDark : styles.lessonCardCurrent),
                 isRTL && styles.rtlRow,
               ]}
               onPress={() => playLesson(item)}
@@ -758,7 +897,10 @@ export const HomeScreen = ({ onOpenProfile }) => {
                   )}
                   {item.categoryId && (
                     <TouchableOpacity
-                      onPress={() => navigateToCategory(item.categoryId)}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        navigateToCategory(item.categoryId);
+                      }}
                       style={styles.catMetaBadge}
                     >
                       <Text style={styles.catMetaBadgeText}>
@@ -810,7 +952,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
         {filteredLessons.length > displayedLessons.length && (
           <TouchableOpacity
             style={[styles.viewAllLessonsBtn, isDark && styles.viewAllLessonsBtnDark, isRTL && styles.rtlRow]}
-            onPress={() => setActiveTab('library')}
+            onPress={openLibraryCategories}
             activeOpacity={0.8}
           >
             <Text style={styles.viewAllLessonsText}>
@@ -825,7 +967,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
         )}
       </View>
 
-      {/* Featured Series (FR-APP-10) */}
+      {/* Featured Series */}
       {!searchQuery && (
         <View style={styles.section}>
           <View style={[styles.sectionHeaderRow, isRTL && styles.rtlRow]}>
@@ -834,7 +976,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
             >
               {t.featuredSeries}
             </Text>
-            <TouchableOpacity onPress={() => setActiveTab('library')}>
+            <TouchableOpacity onPress={openLibrarySeries}>
               <Text style={styles.seeAllText}>{t.all} →</Text>
             </TouchableOpacity>
           </View>
@@ -1171,6 +1313,10 @@ const styles = StyleSheet.create({
   lessonCardCurrent: {
     borderColor: '#0D9488',
     backgroundColor: '#F0FDFA',
+  },
+  lessonCardCurrentDark: {
+    borderColor: '#14B8A6',
+    backgroundColor: '#0F2926',
   },
   playIconContainer: {
     justifyContent: 'center',

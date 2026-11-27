@@ -2,14 +2,25 @@ import os
 import json
 import re
 import mimetypes
-from http.server import HTTPServer, BaseHTTPRequestHandler
+import zipfile
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import urllib.parse
 
 PORT = 8000
 FILES_DIR = r"C:\Users\STUDENT\Downloads\Telegram Desktop\ChatExport_2026-11-23\files"
 RESULT_JSON = r"C:\Users\STUDENT\Downloads\Telegram Desktop\ChatExport_2026-11-23\result.json"
+TEFSIR_APK1_PATH = os.path.join(FILES_DIR, "tefsir01abdulhamid (1).apk")
 
-AUDIO_EXTS = ('.mp3', '.m4a', '.ogg', '.opus', '.amr', '.wav', '.aac')
+AUDIO_EXTS = ('.mp3', '.m4a', '.ogg', '.opus', '.amr', '.wav', '.aac', '.3gpp')
+
+SURAH_MUSHAF_PDF_MAP = {
+    '91001': 'ተፍሲር_01_ሱረቱል_ፋቲሓ_ሙስሐፍ.pdf',
+    '91002': 'ተፍሲር_02_ሱረቱል_በቀራህ_ሙስሐፍ.pdf',
+    '91003': 'ተፍሲር_03_ሱረቱ_አሊ_ዒምራን_ሙስሐፍ.pdf',
+    '91004': 'ተፍሲር_04_ሱረቱ_አን_ኒሳእ_ሙስሐፍ.pdf',
+    '91005': 'ተፍሲር_05_ሱረቱል_ማኢዳህ_ሙስሐፍ.pdf',
+    '91006': 'ተፍሲር_06_ሱረቱል_አንዓም_ሙስሐፍ.pdf',
+}
 
 def is_audio_message(m):
     media_type = (m.get('media_type') or '').lower()
@@ -22,7 +33,7 @@ def is_audio_message(m):
         or f_path.endswith(AUDIO_EXTS)
     )
 
-def guess_audio_mime(filename, fallback_mime='audio/mpeg'):
+def guess_audio_mime(filename, fallback_mime='audio/mpeg', sniff_path=None):
     low = filename.lower()
     if low.endswith('.m4a') or low.endswith('.aac'):
         return 'audio/mp4'
@@ -32,16 +43,54 @@ def guess_audio_mime(filename, fallback_mime='audio/mpeg'):
         return 'audio/opus'
     if low.endswith('.amr'):
         return 'audio/amr'
+    if low.endswith('.3gpp'):
+        return 'audio/3gpp'
     if low.endswith('.wav'):
         return 'audio/wav'
     if low.endswith('.mp3'):
         return 'audio/mpeg'
+    if sniff_path and os.path.exists(sniff_path):
+        try:
+            with open(sniff_path, 'rb') as fp:
+                hdr = fp.read(16)
+            if hdr.startswith(b'%PDF'):
+                return 'application/pdf'
+            if hdr.startswith(b'ID3') or hdr[:2] in (b'\xff\xfb', b'\xff\xf3', b'\xff\xf2'):
+                return 'audio/mpeg'
+            if hdr.startswith(b'OggS'):
+                return 'audio/ogg'
+            if hdr.startswith(b'#!AMR'):
+                return 'audio/amr'
+            if b'ftyp' in hdr:
+                return 'audio/mp4'
+            if hdr.startswith(b'RIFF'):
+                return 'audio/wav'
+        except Exception:
+            pass
     return fallback_mime or 'audio/mpeg'
 
-# Build mapping of msg_id -> { filename, mime } and PDFs
+# Build mapping of msg_id -> { filename, mime }, virtual APK Tafsir entries, and Mushaf PDFs
 msg_to_file = {}
 msg_to_mime = {}
+apk_audio_entries = {}
 all_messages = []
+
+if os.path.exists(TEFSIR_APK1_PATH):
+    try:
+        with zipfile.ZipFile(TEFSIR_APK1_PATH, 'r') as zf:
+            names_set = set(zf.namelist())
+        for idx in range(1, 99):
+            entry = f"res/raw/a{idx:03d}.mp3"
+            if entry in names_set:
+                apk_audio_entries[str(90000 + idx)] = (TEFSIR_APK1_PATH, entry, 'audio/amr')
+        print(f"Indexed {len(apk_audio_entries)} Tafsir Part 1 audio tracks from tefsir01 APK.")
+    except Exception as e:
+        print(f"Warning indexing Tafsir Part 1 APK: {e}")
+
+for pdf_mid, pdf_fname in SURAH_MUSHAF_PDF_MAP.items():
+    if os.path.exists(os.path.join(FILES_DIR, pdf_fname)):
+        msg_to_file[pdf_mid] = pdf_fname
+        msg_to_mime[pdf_mid] = 'application/pdf'
 
 if os.path.exists(RESULT_JSON):
     try:
@@ -152,6 +201,56 @@ class AudioStreamHandler(BaseHTTPRequestHandler):
         if not msg_id and (path.startswith('/stream/') or path.startswith('/pdf/')):
             msg_id = path.split('/')[-1].strip()
 
+        # Serve embedded APK Tafsir audio entries (msg_id 90001..90098) with HTTP 206 Range support
+        if msg_id and str(msg_id) in apk_audio_entries:
+            apk_path, entry_name, content_type = apk_audio_entries[str(msg_id)]
+            try:
+                with zipfile.ZipFile(apk_path, 'r') as zf:
+                    info = zf.getinfo(entry_name)
+                    file_size = info.file_size
+                    data_bytes = zf.read(entry_name) if send_body else b''
+            except Exception as e:
+                resp = json.dumps({"error": f"Failed reading APK entry: {e}", "msg_id": msg_id}).encode('utf-8')
+                self.send_response(500)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(resp)))
+                self.end_headers()
+                if send_body:
+                    self.wfile.write(resp)
+                return
+
+            range_header = self.headers.get('Range')
+            start = 0
+            end = file_size - 1
+            if range_header:
+                m = re.match(r'bytes=(\d+)-(\d*)', range_header)
+                if m:
+                    start = int(m.group(1))
+                    if m.group(2):
+                        end = int(m.group(2))
+            if start >= file_size:
+                start = max(0, file_size - 1)
+            if end >= file_size:
+                end = file_size - 1
+            chunk_size = (end - start) + 1
+
+            if range_header:
+                self.send_response(206)
+                self.send_header('Content-Range', f'bytes {start}-{end}/{file_size}')
+            else:
+                self.send_response(200)
+            self.send_header('Content-Type', content_type)
+            self.send_header('Content-Length', str(chunk_size))
+            self.send_header('Accept-Ranges', 'bytes')
+            self.send_header('Cache-Control', 'public, max-age=86400')
+            self.end_headers()
+            if send_body and data_bytes:
+                try:
+                    self.wfile.write(data_bytes[start : end + 1])
+                except (ConnectionResetError, BrokenPipeError):
+                    pass
+            return
+
         filename = params.get('file', [None])[0]
         if not filename and msg_id:
             filename = msg_to_file.get(str(msg_id))
@@ -190,8 +289,8 @@ class AudioStreamHandler(BaseHTTPRequestHandler):
             return
 
         content_type = msg_to_mime.get(str(msg_id)) if msg_id else None
-        if not content_type:
-            content_type = mimetypes.guess_type(target_path)[0] or guess_audio_mime(target_path)
+        if not content_type or content_type == 'audio/mpeg':
+            content_type = guess_audio_mime(target_path, content_type, sniff_path=target_path)
 
         # Serve with Range headers (206 Partial Content) and HEAD support
         file_size = os.path.getsize(target_path)
@@ -242,8 +341,8 @@ class AudioStreamHandler(BaseHTTPRequestHandler):
 
 def run():
     server_address = ('0.0.0.0', PORT)
-    httpd = HTTPServer(server_address, AudioStreamHandler)
-    print(f"Audio Stream Proxy & Sync running on http://localhost:{PORT}")
+    httpd = ThreadingHTTPServer(server_address, AudioStreamHandler)
+    print(f"Multi-threaded Audio Stream Proxy & Sync running on http://localhost:{PORT}")
     print(f"Network accessible on http://10.144.58.157:{PORT}")
     try:
         httpd.serve_forever()
