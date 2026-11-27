@@ -5,6 +5,15 @@ import { useApp } from '../context/AppContext';
 import { SHEIKH_INFO } from '../data/initialCatalog';
 import { AppLogo } from '../components/AppLogo';
 
+const DEVELOPER_INFO = {
+  name: 'Abdilkerim Juhar',
+  role_en: 'AI Engineer',
+  role_am: 'AI Engineer (የአርቲፊሻል ኢንተለጀንስ መሐንዲስ)',
+  role_ar: 'مهندس ذكاء اصطناعي (AI Engineer)',
+  email: 'abdilkerimjuhar@gmail.com',
+  phone: '0982580952',
+};
+
 export const MoreScreen = ({ onOpenProfile }) => {
   const {
     t,
@@ -41,6 +50,18 @@ export const MoreScreen = ({ onOpenProfile }) => {
       });
     } catch (e) {
       console.warn(e);
+    }
+  };
+
+  const openDeveloperUrl = async (url, fallbackValue) => {
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert(
+        t.developer || 'Developer & Support',
+        fallbackValue,
+        [{ text: 'OK' }]
+      );
     }
   };
 
@@ -382,6 +403,84 @@ export const MoreScreen = ({ onOpenProfile }) => {
           </View>
         </View>
       </View>
+
+      {/* Developer Info & Direct Support */}
+      <View style={styles.section}>
+        <Text style={[styles.sectionTitle, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}>
+          {t.developer}
+        </Text>
+        <View style={[styles.devCard, isDark && styles.cardDark]}>
+          <View style={[styles.devHeaderRow, isRTL && styles.rtlRow]}>
+            <View style={[styles.devAvatar, isDark && styles.devAvatarDark]}>
+              <Ionicons name="code-slash" size={22} color="#0D9488" />
+            </View>
+            <View style={[styles.devInfoCol, isRTL && { alignItems: 'flex-end' }]}>
+              <Text style={[styles.devName, isDark && styles.textLight]}>{DEVELOPER_INFO.name}</Text>
+              <View style={[styles.devRoleBadge, isDark && styles.devRoleBadgeDark]}>
+                <Ionicons name="hardware-chip-outline" size={12} color="#0D9488" />
+                <Text style={styles.devRoleText}>
+                  {language === 'ar'
+                    ? DEVELOPER_INFO.role_ar
+                    : language === 'am'
+                    ? DEVELOPER_INFO.role_am
+                    : DEVELOPER_INFO.role_en}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          <Text style={[styles.devSubtitle, isDark && styles.textMutedDark, isRTL && { textAlign: 'right' }]}>
+            {language === 'ar'
+              ? 'للاستفسارات التقنية، الاقتراحات، أو الإبلاغ عن أي مشكلة يمكنك التواصل في أي وقت:'
+              : language === 'am'
+              ? 'ለቴክኒክ እገዛ፣ ለአስተያየት ወይም ማንኛውንም ጥያቄ ለማቅረብ በማንኛውም ጊዜ ያግኙኝ፦'
+              : 'Have feedback, feature requests, or need support? Reach out anytime:'}
+          </Text>
+
+          <TouchableOpacity
+            style={[styles.actionRow, styles.borderTop, isDark && styles.borderDark, isRTL && styles.rtlRow]}
+            onPress={() =>
+              openDeveloperUrl(
+                `mailto:${DEVELOPER_INFO.email}?subject=${encodeURIComponent('SeHletmo Islamic App Inquiry')}`,
+                DEVELOPER_INFO.email
+              )
+            }
+            activeOpacity={0.75}
+          >
+            <View style={[styles.rowLeft, isRTL && styles.rtlRow]}>
+              <Ionicons name="mail-outline" size={20} color="#0D9488" />
+              <View style={isRTL ? { alignItems: 'flex-end' } : undefined}>
+                <Text style={[styles.actionSub, isDark && styles.textMutedDark]}>
+                  {language === 'ar' ? 'البريد الإلكتروني' : language === 'am' ? 'ኢሜይል (Email)' : 'Email'}
+                </Text>
+                <Text style={[styles.rowLabel, isDark && styles.textLight]} selectable>
+                  {DEVELOPER_INFO.email}
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="open-outline" size={18} color="#0D9488" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.actionRow, styles.borderTop, isDark && styles.borderDark, isRTL && styles.rtlRow]}
+            onPress={() => openDeveloperUrl(`tel:${DEVELOPER_INFO.phone}`, DEVELOPER_INFO.phone)}
+            activeOpacity={0.75}
+          >
+            <View style={[styles.rowLeft, isRTL && styles.rtlRow]}>
+              <Ionicons name="call-outline" size={20} color="#0D9488" />
+              <View style={isRTL ? { alignItems: 'flex-end' } : undefined}>
+                <Text style={[styles.actionSub, isDark && styles.textMutedDark]}>
+                  {language === 'ar' ? 'رقم الهاتف' : language === 'am' ? 'ስልክ ቁጥር (Phone)' : 'Phone'}
+                </Text>
+                <Text style={[styles.rowLabel, isDark && styles.textLight]} selectable>
+                  {DEVELOPER_INFO.phone}
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="call" size={18} color="#0D9488" />
+          </TouchableOpacity>
+        </View>
+      </View>
     </ScrollView>
   );
 };
@@ -576,5 +675,69 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: '#D97706',
+  },
+  devCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  devHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 10,
+  },
+  devAvatar: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: '#CCFBF1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+  },
+  devAvatarDark: {
+    backgroundColor: '#134E4A',
+    borderColor: '#0F766E',
+  },
+  devInfoCol: {
+    flex: 1,
+    gap: 4,
+  },
+  devName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  devRoleBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    backgroundColor: '#F0FDFA',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderWidth: 1,
+    borderColor: '#CCFBF1',
+  },
+  devRoleBadgeDark: {
+    backgroundColor: '#0F2928',
+    borderColor: '#115E59',
+  },
+  devRoleText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0D9488',
+  },
+  devSubtitle: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: '#64748B',
+    marginBottom: 12,
   },
 });

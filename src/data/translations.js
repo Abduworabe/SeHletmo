@@ -51,6 +51,7 @@ export const TRANSLATIONS = {
     wifiOnly: 'በዋይፋይ (Wi-Fi) ብቻ አውርድ',
     openBook: 'ኪታብ ክፈት',
     matnReader: 'የኪታቡ ፅሁፍ (መትን)',
+    developer: 'የመተግበሪያው ገንቢ (Developer)',
   },
   ar: {
     appTitle: 'الدروس الإسلامية',
@@ -104,6 +105,7 @@ export const TRANSLATIONS = {
     wifiOnly: 'التحميل عبر واي فاي فقط',
     openBook: 'فتح الكتاب المقرّر',
     matnReader: 'نص المتن والشرح',
+    developer: 'مطور التطبيق والتواصل',
   },
   en: {
     appTitle: 'Islamic Lessons',
@@ -157,5 +159,6 @@ export const TRANSLATIONS = {
     wifiOnly: 'Download on Wi-Fi only',
     openBook: 'Open Classical Book',
     matnReader: 'Book Text & Matn',
+    developer: 'Developer & Support',
   },
 };
