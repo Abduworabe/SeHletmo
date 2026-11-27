@@ -538,8 +538,8 @@ export const AppProvider = ({ children }) => {
     const payload = customPayload || {
       topic: 'lessons',
       title: 'ትምህርት ተለቋል • New Lesson',
-      body: 'አል-በራሂን አል-ዐቲዳህ ክፍል 03 አሁን ይገኛል • Al-Barahin Lesson 03 is now available',
-      lesson: lessons.find((l) => l.id === 'les_barahin_03') || lessons[0],
+      body: (lessons || [])[0]?.title_am || 'አዲስ ትምህርት ዝግጁ ነው',
+      lesson: (lessons || [])[0],
     };
     setCurrentPushNotification(payload);
   };
@@ -1068,11 +1068,12 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // Auto-sync on startup
+  // Immediate offline check + auto-sync on startup
   const startupSyncDoneRef = React.useRef(false);
   useEffect(() => {
     if (startupSyncDoneRef.current) return;
     startupSyncDoneRef.current = true;
+    refreshNetworkStatus();
     const timer = setTimeout(() => {
       syncWithTelegram(false);
     }, 3500);

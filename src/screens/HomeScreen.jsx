@@ -209,6 +209,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
 
   const aqeedahCount = categories.find((c) => c.id === 'cat_aqeedah')?.itemCount || 0;
   const manhajCount = categories.find((c) => c.id === 'cat_manhaj')?.itemCount || 0;
+  const tafsirCount = categories.find((c) => c.id === 'cat_tafsir')?.itemCount || 0;
 
   return (
     <ScrollView
@@ -546,6 +547,30 @@ export const HomeScreen = ({ onOpenProfile }) => {
               </Text>
             </TouchableOpacity>
           </View>
+
+          {/* Featured Full Quran Tafsir Highlight Card */}
+          <TouchableOpacity
+            style={[styles.tafsirFeatureCard, isDark && styles.tafsirFeatureCardDark, isRTL && styles.rtlRow]}
+            onPress={() => navigateToCategory('cat_tafsir')}
+            activeOpacity={0.85}
+          >
+            <View style={[styles.tafsirFeatureIcon, isDark && { backgroundColor: '#064E3B' }]}>
+              <Ionicons name="book" size={22} color="#059669" />
+            </View>
+            <View style={[styles.tafsirFeatureBody, isRTL && { alignItems: 'flex-end' }]}>
+              <Text style={[styles.tafsirFeatureTitle, isDark && styles.textLight]} numberOfLines={1}>
+                {language === 'ar'
+                  ? 'التفسير الكامل للقرآن الكريم (الفاتحة ← الأنعام + عمّ)'
+                  : language === 'am'
+                    ? 'ሙሉ የቁርአን ተፍሲር (ፋቲሓ → አንዓም + ጁዝ ዐምማ)'
+                    : 'Full Quran Tafsir (Al-Fatihah → Al-An\'am + Juz Amma)'}
+              </Text>
+              <Text style={[styles.tafsirFeatureSub, isDark && styles.textMutedDark]} numberOfLines={1}>
+                {tafsirCount} {t.lessonCount} • {language === 'ar' ? 'مع صفحات المصحف PDF' : language === 'am' ? 'ከሙስሐፍ PDF ጋር • Offline Ready' : 'Includes Surah Mushaf PDFs'}
+              </Text>
+            </View>
+            <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={20} color="#059669" />
+          </TouchableOpacity>
         </View>
       )}
 
@@ -1872,5 +1897,42 @@ const styles = StyleSheet.create({
     height: '100%',
     backgroundColor: '#0D9488',
     borderRadius: 2,
+  },
+  tafsirFeatureCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ECFDF5',
+    borderRadius: 16,
+    padding: 14,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    gap: 12,
+  },
+  tafsirFeatureCardDark: {
+    backgroundColor: '#0F2922',
+    borderColor: '#065F46',
+  },
+  tafsirFeatureIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: '#D1FAE5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tafsirFeatureBody: {
+    flex: 1,
+  },
+  tafsirFeatureTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#064E3B',
+    marginBottom: 2,
+  },
+  tafsirFeatureSub: {
+    fontSize: 11,
+    color: '#047857',
+    fontWeight: '600',
   },
 });

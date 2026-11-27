@@ -57,6 +57,24 @@ export const DownloadsScreen = () => {
     return item.title_en || item.question_en;
   };
 
+  const toPlayableAudio = (item) => {
+    if (!item || !String(item.id || '').startsWith('fat_')) return item;
+    const title = item.question_am || item.title_am || 'Fatwa Audio';
+    return {
+      ...item,
+      categoryId: item.categoryId || 'cat_fiqh',
+      title_am: item.question_am || item.title_am || title,
+      title_ar: item.question_ar || item.title_ar || title,
+      title_en: item.question_en || item.title_en || title,
+      speaker: item.scholar || item.speaker || 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ',
+      audio_url: item.answer_audio_url || item.audio_url,
+      telegram_msg_id: item.audio_msg_id || item.telegram_msg_id,
+      duration_sec: item.duration_sec || 300,
+      size_mb: item.size_mb || 2.0,
+      matn_text: item.matn_text || item.answer_am || title,
+    };
+  };
+
   const getFormattedSize = (item) => {
     const bytes = downloadedSizeMap?.[item.id];
     if (bytes && bytes > 0) {
@@ -328,7 +346,7 @@ export const DownloadsScreen = () => {
                 >
                   <TouchableOpacity
                     style={styles.itemPlayBtn}
-                    onPress={() => playLesson(item)}
+                    onPress={() => playLesson(toPlayableAudio(item))}
                   >
                     <Ionicons
                       name={isCurrent && isPlaying ? 'pause' : 'play'}

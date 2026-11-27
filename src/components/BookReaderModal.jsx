@@ -55,11 +55,12 @@ export const BookReaderModal = ({ visible, onClose, lesson }) => {
   const pdfTelegramUrl =
     lesson.book_pdf_telegram_url ||
     matchedSeries?.book_pdf_telegram_url ||
+    lesson.telegram_url ||
     `https://t.me/abdulham/${lesson.telegram_msg_id || ''}`;
   const matnText =
     lesson.matn_text ||
     lesson.telegram_text ||
-    `${lesson.title_am || ''}\n\n📅 ${lesson.published_at || ''}\n🔗 https://t.me/abdulham/${lesson.telegram_msg_id || ''}`;
+    `${lesson.title_am || ''}\n\n📅 ${lesson.published_at || ''}\n🔗 ${lesson.telegram_url || `https://t.me/abdulham/${lesson.telegram_msg_id || ''}`}`;
   const arabicCharsCount = (matnText.match(/[\u0600-\u06FF]/g) || []).length;
   const ethiopicCharsCount = (matnText.match(/[\u1200-\u137F]/g) || []).length;
   const isPredominantlyArabic = arabicCharsCount > ethiopicCharsCount && arabicCharsCount > 15;
@@ -198,10 +199,10 @@ export const BookReaderModal = ({ visible, onClose, lesson }) => {
                     {isSavingBlog
                       ? '...'
                       : language === 'ar'
-                      ? 'تنزيل النص (.txt)'
-                      : language === 'am'
-                      ? 'ፅሁፉን አውርድ'
-                      : 'Download Blog'}
+                        ? 'تنزيل النص (.txt)'
+                        : language === 'am'
+                          ? 'ፅሁፉን አውርድ'
+                          : 'Download Blog'}
                   </Text>
                 </TouchableOpacity>
                 <View style={styles.fontBtnsGroup}>
@@ -269,19 +270,19 @@ export const BookReaderModal = ({ visible, onClose, lesson }) => {
                     ? language === 'ar'
                       ? 'جاري فتح ملف الـ PDF...'
                       : language === 'am'
-                      ? 'PDF በመክፈት ላይ...'
-                      : 'Opening PDF Reader...'
+                        ? 'PDF በመክፈት ላይ...'
+                        : 'Opening PDF Reader...'
                     : pdfUrl
-                    ? language === 'ar'
-                      ? 'فتح باستخدام أي قارئ PDF'
-                      : language === 'am'
-                      ? 'በማንኛውም PDF አንባቢ ክፈት'
-                      : 'Open in Any PDF Reader'
-                    : language === 'ar'
-                    ? 'عرض المنشور في تيليجرام (@abdulham)'
-                    : language === 'am'
-                    ? 'በቴሌግራም ቻናል ክፈት (@abdulham)'
-                    : 'View Original Post on @abdulham'}
+                      ? language === 'ar'
+                        ? 'فتح باستخدام أي قارئ PDF'
+                        : language === 'am'
+                          ? 'በማንኛውም PDF አንባቢ ክፈት'
+                          : 'Open in Any PDF Reader'
+                      : language === 'ar'
+                        ? 'عرض المنشور في تيليجرام (@abdulham)'
+                        : language === 'am'
+                          ? 'በቴሌግራም ቻናል ክፈት (@abdulham)'
+                          : 'View Original Post on @abdulham'}
                 </Text>
               </TouchableOpacity>
 
@@ -309,12 +310,12 @@ export const BookReaderModal = ({ visible, onClose, lesson }) => {
                     {isSavingPdf
                       ? '...'
                       : isPdfSaved
-                      ? language === 'am' ? 'ያለ ኢንተርኔት ዝግጁ (Saved Offline)' : 'Saved Offline ✓'
-                      : language === 'ar'
-                      ? 'حفظ PDF للأوفلاين'
-                      : language === 'am'
-                      ? 'PDF ለOffline አውርድ'
-                      : 'Download PDF Offline'}
+                        ? language === 'am' ? 'ያለ ኢንተርኔት ዝግጁ (Saved Offline)' : 'Saved Offline ✓'
+                        : language === 'ar'
+                          ? 'حفظ PDF للأوفلاين'
+                          : language === 'am'
+                            ? 'PDF ለOffline አውርድ'
+                            : 'Download PDF Offline'}
                   </Text>
                 </TouchableOpacity>
               )}

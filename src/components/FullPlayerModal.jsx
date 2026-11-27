@@ -94,7 +94,7 @@ export const FullPlayerModal = () => {
   const blogContent =
     currentLesson.matn_text ||
     currentLesson.telegram_text ||
-    `${currentLesson.title_am || ''}\n\n🔗 https://t.me/abdulham/${currentLesson.telegram_msg_id || ''}`;
+    `${currentLesson.title_am || ''}\n\n🔗 ${currentLesson.telegram_url || `https://t.me/abdulham/${currentLesson.telegram_msg_id || ''}`}`;
   const attachedPdfUrl = currentLesson.book_pdf_url || matchedSeries?.book_pdf_url || null;
   const effectiveBookTitle = currentLesson.book_title || matchedSeries?.book_title || null;
   const isPdfSaved = attachedPdfUrl
@@ -166,354 +166,359 @@ export const FullPlayerModal = () => {
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-        {/* Inline Mode Switcher: Cover vs Live Blog Notes vs Attached PDF */}
-        <View style={[styles.modeSwitcher, isDark && styles.modeSwitcherDark, isRTL && styles.rtlRow]}>
-          <TouchableOpacity
-            style={[styles.modeBtn, playerViewMode === 'cover' && styles.modeBtnActive]}
-            onPress={() => setPlayerViewMode('cover')}
-          >
-            <Ionicons name="musical-notes" size={14} color={playerViewMode === 'cover' ? '#0D9488' : '#64748B'} />
-            <Text style={[styles.modeBtnText, playerViewMode === 'cover' && styles.modeBtnTextActive]}>
-              {language === 'ar' ? 'الصوت' : language === 'am' ? 'ማጫወቻ' : 'Audio'}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.modeBtn, playerViewMode === 'blog' && styles.modeBtnActive]}
-            onPress={() => setPlayerViewMode('blog')}
-          >
-            <Ionicons name="reader-outline" size={14} color={playerViewMode === 'blog' ? '#0D9488' : '#64748B'} />
-            <Text style={[styles.modeBtnText, playerViewMode === 'blog' && styles.modeBtnTextActive]}>
-              {language === 'ar' ? 'نص الدرس' : language === 'am' ? 'ፅሁፍ (Blog)' : 'Blog'}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.modeBtn, playerViewMode === 'pdf' && styles.modeBtnActive]}
-            onPress={() => setPlayerViewMode('pdf')}
-          >
-            <Ionicons name="document-text-outline" size={14} color={playerViewMode === 'pdf' ? '#0D9488' : '#64748B'} />
-            <Text style={[styles.modeBtnText, playerViewMode === 'pdf' && styles.modeBtnTextActive]}>
-              {attachedPdfUrl ? 'PDF ✓' : 'PDF'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Artwork / Live Blog / Attached PDF Card */}
-        <View style={styles.artworkContainer}>
-          {playerViewMode === 'cover' ? (
-            <View style={[styles.artworkBox, isDark && styles.artworkBoxDark]}>
-              <Image
-                source={getBookCover(coverSeriesId)}
-                style={styles.artworkCoverImage}
-                resizeMode="cover"
-              />
-            </View>
-          ) : playerViewMode === 'blog' ? (
-            <View style={[styles.inlineReaderBox, isDark && styles.artworkBoxDark]}>
-              <View style={[styles.inlineBlogTopBar, isRTL && styles.rtlRow]}>
-                <Text style={styles.inlineBlogBadge} numberOfLines={1}>
-                  @abdulham • #{currentLesson.telegram_msg_id || ''}
-                </Text>
-                <TouchableOpacity
-                  style={styles.inlineBlogSaveBtn}
-                  onPress={handleSaveBlog}
-                  disabled={isSavingBlog}
-                >
-                  <Ionicons name="download-outline" size={13} color="#0D9488" />
-                  <Text style={styles.inlineBlogSaveText}>
-                    {isSavingBlog
-                      ? '...'
-                      : language === 'ar'
-                      ? 'حفظ النص'
-                      : language === 'am'
-                      ? 'ፅሁፉን አውርድ'
-                      : 'Download Blog'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-              <ScrollView showsVerticalScrollIndicator={true} nestedScrollEnabled contentContainerStyle={{ padding: 12 }}>
-                <Text style={[styles.inlineBlogText, isDark && styles.textLight]}>
-                  {blogContent}
-                </Text>
-              </ScrollView>
-            </View>
-          ) : (
-            <View style={[styles.inlineReaderBox, isDark && styles.artworkBoxDark, { justifyContent: 'center', alignItems: 'center', padding: 14 }]}>
-              <Ionicons name="document-text" size={40} color={attachedPdfUrl ? '#0D9488' : '#94A3B8'} />
-              <Text style={[styles.inlinePdfTitle, isDark && styles.textLight]} numberOfLines={2}>
-                {effectiveBookTitle || currentLesson.book_ref || lessonTitle}
-              </Text>
-              <Text style={[styles.inlinePdfSub, isDark && styles.speakerDark]} numberOfLines={2}>
-                {attachedPdfUrl
-                  ? language === 'ar'
-                    ? 'ملف PDF مرفق لهذا الدرس جاهز للفتح'
-                    : language === 'am'
-                    ? 'ከደርሱ ጋር የተያያዘ የPDF ኪታብ አለ'
-                    : 'Kitab PDF attached and ready'
-                  : language === 'ar'
-                  ? 'لا يوجد PDF منفصل لهذا التسجيل — افتح المنشور الأصلي'
-                  : language === 'am'
-                  ? 'ለዚህ ደርስ የተለየ PDF የለም — የቴሌግራም መልዕክቱን ይክፈቱ'
-                  : 'No standalone PDF — open original @abdulham post'}
-              </Text>
-              <View style={[styles.inlinePdfBtnRow, isRTL && styles.rtlRow]}>
-                <TouchableOpacity
-                  style={styles.inlinePdfBtn}
-                  onPress={async () => {
-                    const tgFallback = `https://t.me/abdulham/${currentLesson.telegram_msg_id || ''}`;
-                    await openPdfWithExternalReader(attachedPdfUrl, effectiveBookTitle || lessonTitle, tgFallback);
-                    refreshOfflineStorage();
-                  }}
-                >
-                  <Ionicons name={attachedPdfUrl ? 'open-outline' : 'paper-plane-outline'} size={15} color="#FFFFFF" />
-                  <Text style={styles.inlinePdfBtnText}>
-                    {attachedPdfUrl
-                      ? language === 'ar'
-                        ? 'فتح PDF'
-                        : language === 'am'
-                        ? 'PDF ክፈት'
-                        : 'Open PDF'
-                      : '@abdulham'}
-                  </Text>
-                </TouchableOpacity>
-
-                {attachedPdfUrl && (
-                  <TouchableOpacity
-                    style={[
-                      styles.inlinePdfSaveBtn,
-                      isPdfSaved && { backgroundColor: '#ECFDF5', borderColor: '#10B981' },
-                    ]}
-                    onPress={() =>
-                      savePdfOffline({
-                        pdf_url: attachedPdfUrl,
-                        title_am: effectiveBookTitle || lessonTitle,
-                      })
-                    }
-                    disabled={isPdfSaved || isSavingPdf}
-                  >
-                    <Ionicons
-                      name={isPdfSaved ? 'checkmark-circle' : 'cloud-download-outline'}
-                      size={15}
-                      color={isPdfSaved ? '#10B981' : '#0D9488'}
-                    />
-                    <Text style={[styles.inlinePdfSaveText, isPdfSaved && { color: '#10B981' }]}>
-                      {isSavingPdf ? '...' : isPdfSaved ? 'Offline ✓' : language === 'am' ? 'አውርድ' : 'Save PDF'}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
-          )}
-        </View>
-
-        {/* Lesson Info */}
-        <View style={[styles.infoSection, isRTL && { alignItems: 'center' }]}>
-          <Text style={[styles.lessonTitle, isDark && styles.textLight]} numberOfLines={2}>
-            {lessonTitle}
-          </Text>
-          <Text style={[styles.speakerName, isDark && styles.speakerDark]}>
-            {currentLesson.speaker} {currentLesson.part ? `• ${t.part} ${currentLesson.part}` : ''}
-            {isPlayingOfflineFile ? ' • Offline ✓' : ''}
-          </Text>
-
-          {audioError && (
+          {/* Inline Mode Switcher: Cover vs Live Blog Notes vs Attached PDF */}
+          <View style={[styles.modeSwitcher, isDark && styles.modeSwitcherDark, isRTL && styles.rtlRow]}>
             <TouchableOpacity
-              style={styles.audioErrorWrap}
-              onPress={() => playLesson(currentLesson, positionSec)}
-              activeOpacity={0.8}
+              style={[styles.modeBtn, playerViewMode === 'cover' && styles.modeBtnActive]}
+              onPress={() => setPlayerViewMode('cover')}
             >
-              <Text style={styles.audioErrorBanner} numberOfLines={2}>
-                {audioError}
-              </Text>
-              <Text style={styles.retryInlineText}>
-                {language === 'ar' ? 'إعادة المحاولة' : language === 'am' ? 'እንደገና ሞክር' : 'Tap to Retry'}
+              <Ionicons name="musical-notes" size={14} color={playerViewMode === 'cover' ? '#0D9488' : '#64748B'} />
+              <Text style={[styles.modeBtnText, playerViewMode === 'cover' && styles.modeBtnTextActive]}>
+                {language === 'ar' ? 'الصوت' : language === 'am' ? 'ማጫወቻ' : 'Audio'}
               </Text>
             </TouchableOpacity>
-          )}
 
-          {/* Mark Complete Checkbox Pill */}
-          <TouchableOpacity
-            style={[
-              styles.completionPill,
-              completedLessonIds.has(currentLesson.id) && styles.completionPillDone,
-              isDark && styles.completionPillDark,
-              isRTL && styles.rtlRow,
-            ]}
-            onPress={() => toggleLessonComplete(currentLesson.id)}
-            activeOpacity={0.8}
-          >
-            <Ionicons
-              name={
-                completedLessonIds.has(currentLesson.id)
-                  ? 'checkmark-circle'
-                  : 'checkmark-circle-outline'
-              }
-              size={16}
-              color={completedLessonIds.has(currentLesson.id) ? '#10B981' : '#64748B'}
-            />
-            <Text
-              style={[
-                styles.completionPillText,
-                completedLessonIds.has(currentLesson.id) && styles.completionPillTextDone,
-              ]}
+            <TouchableOpacity
+              style={[styles.modeBtn, playerViewMode === 'blog' && styles.modeBtnActive]}
+              onPress={() => setPlayerViewMode('blog')}
             >
-              {completedLessonIds.has(currentLesson.id)
-                ? language === 'ar'
-                  ? 'تم إكمال الدرس ✔️'
-                  : 'ደርሱን አጠናቅቀዋል ✔️'
-                : language === 'ar'
-                  ? 'تحديد كمكتمل'
-                  : 'ደርሱን አጠናቅቄያለሁ'}
-            </Text>
-          </TouchableOpacity>
-        </View>
+              <Ionicons name="reader-outline" size={14} color={playerViewMode === 'blog' ? '#0D9488' : '#64748B'} />
+              <Text style={[styles.modeBtnText, playerViewMode === 'blog' && styles.modeBtnTextActive]}>
+                {language === 'ar' ? 'نص الدرس' : language === 'am' ? 'ፅሁፍ (Blog)' : 'Blog'}
+              </Text>
+            </TouchableOpacity>
 
-        {/* Scrubber / Progress Bar */}
-        <View style={styles.progressContainer}>
-          <TouchableOpacity
-            style={styles.progressBarBackground}
-            activeOpacity={1}
-            onLayout={(e) => {
-              if (e.nativeEvent.layout.width > 0) {
-                setScrubberWidth(e.nativeEvent.layout.width);
-              }
-            }}
-            onPress={(e) => {
-              const touchX = e.nativeEvent.locationX;
-              const ratio = Math.max(0, Math.min(1, touchX / scrubberWidth));
-              seekTo(Math.floor(ratio * durationSec));
-            }}
-          >
-            <View style={[styles.progressBarActive, { width: `${progressPercent}%` }]} />
-            <View style={[styles.sliderThumb, { left: `${Math.max(0, Math.min(95, progressPercent))}%` }]} />
-          </TouchableOpacity>
-
-          <View style={styles.timeRow}>
-            <Text style={[styles.timeText, isDark && styles.timeTextDark]}>
-              {formatTime(positionSec)}
-            </Text>
-            <Text style={[styles.timeText, isDark && styles.timeTextDark]}>
-              {formatTime(durationSec)}
-            </Text>
+            <TouchableOpacity
+              style={[styles.modeBtn, playerViewMode === 'pdf' && styles.modeBtnActive]}
+              onPress={() => setPlayerViewMode('pdf')}
+            >
+              <Ionicons name="document-text-outline" size={14} color={playerViewMode === 'pdf' ? '#0D9488' : '#64748B'} />
+              <Text style={[styles.modeBtnText, playerViewMode === 'pdf' && styles.modeBtnTextActive]}>
+                {attachedPdfUrl ? 'PDF ✓' : 'PDF'}
+              </Text>
+            </TouchableOpacity>
           </View>
-        </View>
 
-        {/* Main Controls */}
-        <View style={[styles.controlsRow, isRTL && styles.rtlRow]}>
-          <TouchableOpacity
-            style={styles.sideControlBtn}
-            onPress={() => toggleFavorite(currentLesson.id)}
-          >
-            <Ionicons
-              name={isFavorited ? 'heart' : 'heart-outline'}
-              size={22}
-              color={isFavorited ? '#EF4444' : isDark ? '#94A3B8' : '#64748B'}
-            />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.sideControlBtn} onPress={playPreviousPart}>
-            <Ionicons name="play-skip-back" size={21} color={isDark ? '#F8FAFC' : '#1E293B'} />
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.skipBtn} onPress={() => skipBy(-15)}>
-            <Ionicons name="play-back-outline" size={22} color={isDark ? '#F8FAFC' : '#1E293B'} />
-            <Text style={[styles.skipLabel, isDark && styles.timeTextDark]}>15s</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.mainPlayBtn} onPress={togglePlayPause}>
-            {isLoading ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <Ionicons name={isPlaying ? 'pause' : 'play'} size={30} color="#FFFFFF" />
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.skipBtn} onPress={() => skipBy(15)}>
-            <Ionicons name="play-forward-outline" size={22} color={isDark ? '#F8FAFC' : '#1E293B'} />
-            <Text style={[styles.skipLabel, isDark && styles.timeTextDark]}>15s</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.sideControlBtn} onPress={playNextPart}>
-            <Ionicons name="play-skip-forward" size={21} color={isDark ? '#F8FAFC' : '#1E293B'} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.sideControlBtn}
-            onPress={() => toggleDownload(currentLesson.id)}
-          >
-            {dlPct !== undefined ? (
-              <View style={styles.dlPctBadge}>
-                <Text style={styles.dlPctText}>{dlPct}%</Text>
+          {/* Artwork / Live Blog / Attached PDF Card */}
+          <View style={styles.artworkContainer}>
+            {playerViewMode === 'cover' ? (
+              <View style={[styles.artworkBox, isDark && styles.artworkBoxDark]}>
+                <Image
+                  source={getBookCover(coverSeriesId)}
+                  style={styles.artworkCoverImage}
+                  resizeMode="cover"
+                />
+              </View>
+            ) : playerViewMode === 'blog' ? (
+              <View style={[styles.inlineReaderBox, isDark && styles.artworkBoxDark]}>
+                <View style={[styles.inlineBlogTopBar, isRTL && styles.rtlRow]}>
+                  <Text style={styles.inlineBlogBadge} numberOfLines={1}>
+                    @abdulham • #{currentLesson.telegram_msg_id || ''}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.inlineBlogSaveBtn}
+                    onPress={handleSaveBlog}
+                    disabled={isSavingBlog}
+                  >
+                    <Ionicons name="download-outline" size={13} color="#0D9488" />
+                    <Text style={styles.inlineBlogSaveText}>
+                      {isSavingBlog
+                        ? '...'
+                        : language === 'ar'
+                          ? 'حفظ النص'
+                          : language === 'am'
+                            ? 'ፅሁፉን አውርድ'
+                            : 'Download Blog'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <ScrollView showsVerticalScrollIndicator={true} nestedScrollEnabled contentContainerStyle={{ padding: 12 }}>
+                  <Text style={[styles.inlineBlogText, isDark && styles.textLight]}>
+                    {blogContent}
+                  </Text>
+                </ScrollView>
               </View>
             ) : (
-              <Ionicons
-                name={isDownloaded ? 'checkmark-circle' : 'arrow-down-circle-outline'}
-                size={22}
-                color={isDownloaded ? '#0D9488' : isDark ? '#94A3B8' : '#64748B'}
-              />
+              <View style={[styles.inlineReaderBox, isDark && styles.artworkBoxDark, { justifyContent: 'center', alignItems: 'center', padding: 14 }]}>
+                <Ionicons name="document-text" size={40} color={attachedPdfUrl ? '#0D9488' : '#94A3B8'} />
+                <Text style={[styles.inlinePdfTitle, isDark && styles.textLight]} numberOfLines={2}>
+                  {effectiveBookTitle || currentLesson.book_ref || lessonTitle}
+                </Text>
+                <Text style={[styles.inlinePdfSub, isDark && styles.speakerDark]} numberOfLines={2}>
+                  {attachedPdfUrl
+                    ? language === 'ar'
+                      ? 'ملف PDF مرفق لهذا الدرس جاهز للفتح'
+                      : language === 'am'
+                        ? 'ከደርሱ ጋር የተያያዘ የPDF ኪታብ አለ'
+                        : 'Kitab PDF attached and ready'
+                    : language === 'ar'
+                      ? 'لا يوجد PDF منفصل لهذا التسجيل — افتح المنشور الأصلي'
+                      : language === 'am'
+                        ? 'ለዚህ ደርስ የተለየ PDF የለም — የቴሌግራም መልዕክቱን ይክፈቱ'
+                        : 'No standalone PDF — open original @abdulham post'}
+                </Text>
+                <View style={[styles.inlinePdfBtnRow, isRTL && styles.rtlRow]}>
+                  <TouchableOpacity
+                    style={styles.inlinePdfBtn}
+                    onPress={async () => {
+                      const tgFallback =
+                        currentLesson.book_pdf_telegram_url ||
+                        currentLesson.telegram_url ||
+                        `https://t.me/abdulham/${currentLesson.telegram_msg_id || ''}`;
+                      await openPdfWithExternalReader(attachedPdfUrl, effectiveBookTitle || lessonTitle, tgFallback);
+                      refreshOfflineStorage();
+                    }}
+                  >
+                    <Ionicons name={attachedPdfUrl ? 'open-outline' : 'paper-plane-outline'} size={15} color="#FFFFFF" />
+                    <Text style={styles.inlinePdfBtnText}>
+                      {attachedPdfUrl
+                        ? language === 'ar'
+                          ? 'فتح PDF'
+                          : language === 'am'
+                            ? 'PDF ክፈት'
+                            : 'Open PDF'
+                        : '@abdulham'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {attachedPdfUrl && (
+                    <TouchableOpacity
+                      style={[
+                        styles.inlinePdfSaveBtn,
+                        isPdfSaved && { backgroundColor: '#ECFDF5', borderColor: '#10B981' },
+                      ]}
+                      onPress={() =>
+                        savePdfOffline({
+                          pdf_url: attachedPdfUrl,
+                          title_am: effectiveBookTitle || lessonTitle,
+                        })
+                      }
+                      disabled={isPdfSaved || isSavingPdf}
+                    >
+                      <Ionicons
+                        name={isPdfSaved ? 'checkmark-circle' : 'cloud-download-outline'}
+                        size={15}
+                        color={isPdfSaved ? '#10B981' : '#0D9488'}
+                      />
+                      <Text style={[styles.inlinePdfSaveText, isPdfSaved && { color: '#10B981' }]}>
+                        {isSavingPdf ? '...' : isPdfSaved ? 'Offline ✓' : language === 'am' ? 'አውርድ' : 'Save PDF'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
             )}
-          </TouchableOpacity>
-        </View>
+          </View>
 
-        {/* Bottom Utility Actions: Speed, Sleep Timer, Attached Book/PDF & Download Blog */}
-        <View style={[styles.bottomBar, isRTL && styles.rtlRow]}>
-          <TouchableOpacity
-            style={[styles.utilityChip, styles.bookUtilityChip, isDark && styles.utilityChipDark]}
-            onPress={() => setShowBookModal(true)}
-          >
-            <Ionicons name="book" size={15} color="#0D9488" />
-            <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>
-              {language === 'ar' ? 'الكتاب / PDF' : language === 'am' ? 'ኪታቡ (PDF)' : 'Book / PDF'}
+          {/* Lesson Info */}
+          <View style={[styles.infoSection, isRTL && { alignItems: 'center' }]}>
+            <Text style={[styles.lessonTitle, isDark && styles.textLight]} numberOfLines={2}>
+              {lessonTitle}
             </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.utilityChip, isDark && styles.utilityChipDark]}
-            onPress={handleSaveBlog}
-            disabled={isSavingBlog}
-          >
-            <Ionicons name="download-outline" size={15} color="#0D9488" />
-            <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>
-              {isSavingBlog ? '...' : language === 'ar' ? 'تنزيل النص' : language === 'am' ? 'ፅሁፉን አውርድ' : 'Download Blog'}
+            <Text style={[styles.speakerName, isDark && styles.speakerDark]}>
+              {currentLesson.speaker} {currentLesson.part ? `• ${t.part} ${currentLesson.part}` : ''}
+              {isPlayingOfflineFile ? ' • Offline ✓' : ''}
             </Text>
-          </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.utilityChip, isDark && styles.utilityChipDark]}
-            onPress={() => setShowSpeedModal(true)}
-          >
-            <Ionicons name="speedometer-outline" size={15} color="#0D9488" />
-            <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>
-              {speed}x
-            </Text>
-          </TouchableOpacity>
+            {audioError && (
+              <TouchableOpacity
+                style={styles.audioErrorWrap}
+                onPress={() => playLesson(currentLesson, positionSec)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.audioErrorBanner} numberOfLines={2}>
+                  {audioError}
+                </Text>
+                <Text style={styles.retryInlineText}>
+                  {language === 'ar' ? 'إعادة المحاولة' : language === 'am' ? 'እንደገና ሞክር' : 'Tap to Retry'}
+                </Text>
+              </TouchableOpacity>
+            )}
 
-          <TouchableOpacity
-            style={[styles.utilityChip, isDark && styles.utilityChipDark]}
-            onPress={() => setShowSleepModal(true)}
-          >
-            <Ionicons
-              name={sleepTimerRemaining ? 'moon' : 'moon-outline'}
-              size={15}
-              color={sleepTimerRemaining ? '#F59E0B' : '#0D9488'}
-            />
-            <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>
-              {sleepTimerRemaining ? `${sleepTimerRemaining}m` : t.sleepTimer}
-            </Text>
-          </TouchableOpacity>
+            {/* Mark Complete Checkbox Pill */}
+            <TouchableOpacity
+              style={[
+                styles.completionPill,
+                completedLessonIds.has(currentLesson.id) && styles.completionPillDone,
+                isDark && styles.completionPillDark,
+                isRTL && styles.rtlRow,
+              ]}
+              onPress={() => toggleLessonComplete(currentLesson.id)}
+              activeOpacity={0.8}
+            >
+              <Ionicons
+                name={
+                  completedLessonIds.has(currentLesson.id)
+                    ? 'checkmark-circle'
+                    : 'checkmark-circle-outline'
+                }
+                size={16}
+                color={completedLessonIds.has(currentLesson.id) ? '#10B981' : '#64748B'}
+              />
+              <Text
+                style={[
+                  styles.completionPillText,
+                  completedLessonIds.has(currentLesson.id) && styles.completionPillTextDone,
+                ]}
+              >
+                {completedLessonIds.has(currentLesson.id)
+                  ? language === 'ar'
+                    ? 'تم إكمال الدرس ✔️'
+                    : 'ደርሱን አጠናቅቀዋል ✔️'
+                  : language === 'ar'
+                    ? 'تحديد كمكتمل'
+                    : 'ደርሱን አጠናቅቄያለሁ'}
+              </Text>
+            </TouchableOpacity>
+          </View>
 
-          <TouchableOpacity
-            style={[styles.utilityChip, isDark && styles.utilityChipDark]}
-            onPress={() => {
-              const tgUrl = `https://t.me/abdulham/${currentLesson.telegram_msg_id || ''}`;
-              Linking.openURL(tgUrl).catch(() => { });
-            }}
-          >
-            <Ionicons name="paper-plane-outline" size={14} color="#0D9488" />
-            <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>Telegram</Text>
-          </TouchableOpacity>
-        </View>
+          {/* Scrubber / Progress Bar */}
+          <View style={styles.progressContainer}>
+            <TouchableOpacity
+              style={styles.progressBarBackground}
+              activeOpacity={1}
+              onLayout={(e) => {
+                if (e.nativeEvent.layout.width > 0) {
+                  setScrubberWidth(e.nativeEvent.layout.width);
+                }
+              }}
+              onPress={(e) => {
+                const touchX = e.nativeEvent.locationX;
+                const ratio = Math.max(0, Math.min(1, touchX / scrubberWidth));
+                seekTo(Math.floor(ratio * durationSec));
+              }}
+            >
+              <View style={[styles.progressBarActive, { width: `${progressPercent}%` }]} />
+              <View style={[styles.sliderThumb, { left: `${Math.max(0, Math.min(95, progressPercent))}%` }]} />
+            </TouchableOpacity>
+
+            <View style={styles.timeRow}>
+              <Text style={[styles.timeText, isDark && styles.timeTextDark]}>
+                {formatTime(positionSec)}
+              </Text>
+              <Text style={[styles.timeText, isDark && styles.timeTextDark]}>
+                {formatTime(durationSec)}
+              </Text>
+            </View>
+          </View>
+
+          {/* Main Controls */}
+          <View style={[styles.controlsRow, isRTL && styles.rtlRow]}>
+            <TouchableOpacity
+              style={styles.sideControlBtn}
+              onPress={() => toggleFavorite(currentLesson.id)}
+            >
+              <Ionicons
+                name={isFavorited ? 'heart' : 'heart-outline'}
+                size={22}
+                color={isFavorited ? '#EF4444' : isDark ? '#94A3B8' : '#64748B'}
+              />
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.sideControlBtn} onPress={playPreviousPart}>
+              <Ionicons name="play-skip-back" size={21} color={isDark ? '#F8FAFC' : '#1E293B'} />
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.skipBtn} onPress={() => skipBy(-15)}>
+              <Ionicons name="play-back-outline" size={22} color={isDark ? '#F8FAFC' : '#1E293B'} />
+              <Text style={[styles.skipLabel, isDark && styles.timeTextDark]}>15s</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.mainPlayBtn} onPress={togglePlayPause}>
+              {isLoading ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Ionicons name={isPlaying ? 'pause' : 'play'} size={30} color="#FFFFFF" />
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.skipBtn} onPress={() => skipBy(15)}>
+              <Ionicons name="play-forward-outline" size={22} color={isDark ? '#F8FAFC' : '#1E293B'} />
+              <Text style={[styles.skipLabel, isDark && styles.timeTextDark]}>15s</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.sideControlBtn} onPress={playNextPart}>
+              <Ionicons name="play-skip-forward" size={21} color={isDark ? '#F8FAFC' : '#1E293B'} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.sideControlBtn}
+              onPress={() => toggleDownload(currentLesson.id)}
+            >
+              {dlPct !== undefined ? (
+                <View style={styles.dlPctBadge}>
+                  <Text style={styles.dlPctText}>{dlPct}%</Text>
+                </View>
+              ) : (
+                <Ionicons
+                  name={isDownloaded ? 'checkmark-circle' : 'arrow-down-circle-outline'}
+                  size={22}
+                  color={isDownloaded ? '#0D9488' : isDark ? '#94A3B8' : '#64748B'}
+                />
+              )}
+            </TouchableOpacity>
+          </View>
+
+          {/* Bottom Utility Actions: Speed, Sleep Timer, Attached Book/PDF & Download Blog */}
+          <View style={[styles.bottomBar, isRTL && styles.rtlRow]}>
+            <TouchableOpacity
+              style={[styles.utilityChip, styles.bookUtilityChip, isDark && styles.utilityChipDark]}
+              onPress={() => setShowBookModal(true)}
+            >
+              <Ionicons name="book" size={15} color="#0D9488" />
+              <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>
+                {language === 'ar' ? 'الكتاب / PDF' : language === 'am' ? 'ኪታቡ (PDF)' : 'Book / PDF'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.utilityChip, isDark && styles.utilityChipDark]}
+              onPress={handleSaveBlog}
+              disabled={isSavingBlog}
+            >
+              <Ionicons name="download-outline" size={15} color="#0D9488" />
+              <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>
+                {isSavingBlog ? '...' : language === 'ar' ? 'تنزيل النص' : language === 'am' ? 'ፅሁፉን አውርድ' : 'Download Blog'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.utilityChip, isDark && styles.utilityChipDark]}
+              onPress={() => setShowSpeedModal(true)}
+            >
+              <Ionicons name="speedometer-outline" size={15} color="#0D9488" />
+              <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>
+                {speed}x
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.utilityChip, isDark && styles.utilityChipDark]}
+              onPress={() => setShowSleepModal(true)}
+            >
+              <Ionicons
+                name={sleepTimerRemaining ? 'moon' : 'moon-outline'}
+                size={15}
+                color={sleepTimerRemaining ? '#F59E0B' : '#0D9488'}
+              />
+              <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>
+                {sleepTimerRemaining ? `${sleepTimerRemaining}m` : t.sleepTimer}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.utilityChip, isDark && styles.utilityChipDark]}
+              onPress={() => {
+                const tgUrl =
+                  currentLesson.telegram_url ||
+                  `https://t.me/abdulham/${currentLesson.telegram_msg_id || ''}`;
+                Linking.openURL(tgUrl).catch(() => { });
+              }}
+            >
+              <Ionicons name="paper-plane-outline" size={14} color="#0D9488" />
+              <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>Telegram</Text>
+            </TouchableOpacity>
+          </View>
         </ScrollView>
 
         {/* Speed Selector Modal */}
