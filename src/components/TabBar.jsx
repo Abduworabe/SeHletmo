@@ -12,7 +12,7 @@ export const TabBar = () => {
     { key: 'home', label: t.home, icon: 'home-outline', iconActive: 'home' },
     { key: 'library', label: t.library, icon: 'library-outline', iconActive: 'library' },
     { key: 'downloads', label: t.downloads, icon: 'arrow-down-circle-outline', iconActive: 'arrow-down-circle', badge: offlineTotalCount },
-    { key: 'newsFatwa', label: t.newsFatwa, icon: 'newspaper-outline', iconActive: 'newspaper' },
+    { key: 'newsFatwa', label: t.newsFatwa, icon: 'help-circle-outline', iconActive: 'help-circle' },
     { key: 'more', label: t.more, icon: 'ellipsis-horizontal-circle-outline', iconActive: 'ellipsis-horizontal-circle' },
   ];
 

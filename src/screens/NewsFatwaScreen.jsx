@@ -9,7 +9,6 @@ import {
   Share,
   Modal,
   RefreshControl,
-  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
@@ -22,7 +21,6 @@ export const NewsFatwaScreen = () => {
     language,
     isRTL,
     theme,
-    news,
     fatwas,
     schedule,
     downloadedIds,
@@ -34,23 +32,21 @@ export const NewsFatwaScreen = () => {
   const { playLesson, currentLesson, isPlaying, togglePlayPause } = useAudioPlayer();
   const isDark = theme === 'dark';
 
-  const [activeTab, setActiveTab] = useState('news'); // 'news' | 'fatwa'
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFatwaFilter, setSelectedFatwaFilter] = useState('all');
   const [showScheduleModal, setShowScheduleModal] = useState(false);
-  const [selectedNewsDetail, setSelectedNewsDetail] = useState(null);
   const [expandedFatwaId, setExpandedFatwaId] = useState(fatwas?.[0]?.id || null);
 
   const getTitle = (item) => {
-    if (language === 'ar') return item.title_ar || item.question_ar;
-    if (language === 'am') return item.title_am || item.question_am;
-    return item.title_en || item.question_en;
+    if (language === 'ar') return item.question_ar || item.title_ar;
+    if (language === 'am') return item.question_am || item.title_am;
+    return item.question_en || item.title_en;
   };
 
   const getBody = (item) => {
-    if (language === 'ar') return item.body_ar || item.answer_ar;
-    if (language === 'am') return item.body_am || item.answer_am;
-    return item.body_en || item.answer_en;
+    if (language === 'ar') return item.answer_ar || item.body_ar;
+    if (language === 'am') return item.answer_am || item.body_am;
+    return item.answer_en || item.body_en;
   };
 
   const [refreshing, setRefreshing] = useState(false);
@@ -106,39 +102,6 @@ export const NewsFatwaScreen = () => {
 
   return (
     <View style={[styles.container, isDark && styles.containerDark]}>
-      {/* Top Segmented Tabs */}
-      <View style={[styles.segmentContainer, isDark && styles.segmentDark, isRTL && styles.rtlRow]}>
-        <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'news' && (isDark ? styles.segmentBtnActiveDark : styles.segmentBtnActive)]}
-          onPress={() => setActiveTab('news')}
-        >
-          <Text
-            style={[
-              styles.segmentText,
-              activeTab === 'news' && styles.segmentTextActive,
-              isDark && activeTab !== 'news' && styles.textMutedDark,
-            ]}
-          >
-            {t.newsList}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'fatwa' && (isDark ? styles.segmentBtnActiveDark : styles.segmentBtnActive)]}
-          onPress={() => setActiveTab('fatwa')}
-        >
-          <Text
-            style={[
-              styles.segmentText,
-              activeTab === 'fatwa' && styles.segmentTextActive,
-              isDark && activeTab !== 'fatwa' && styles.textMutedDark,
-            ]}
-          >
-            {t.fatwaList}
-          </Text>
-        </TouchableOpacity>
-      </View>
-
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -151,95 +114,38 @@ export const NewsFatwaScreen = () => {
           />
         }
       >
-        {/* News Tab Content */}
-        {activeTab === 'news' && (
-          <View>
-            {/* Weekly Schedule Button (FR-APP-52) */}
-            <TouchableOpacity
-              style={[styles.scheduleBtn, isDark && styles.scheduleBtnDark, isRTL && styles.rtlRow]}
-              onPress={() => setShowScheduleModal(true)}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="calendar-outline" size={22} color="#0D9488" />
-              <View style={[styles.scheduleBtnInfo, isRTL && { alignItems: 'flex-end' }]}>
-                <Text style={[styles.scheduleBtnTitle, isDark && styles.textLight]}>
-                  {t.weeklySchedule}
-                </Text>
-                <Text style={[styles.scheduleBtnSub, isDark && styles.textMutedDark]}>
-                  View prayer times, lecture venues and class days
-                </Text>
-              </View>
-              <Ionicons
-                name={isRTL ? 'chevron-back' : 'chevron-forward'}
-                size={20}
-                color="#0D9488"
-              />
-            </TouchableOpacity>
+        {/* Fatwa Header & Weekly Schedule Quick Access */}
+        <View style={[styles.fatwaTopRow, isRTL && styles.rtlRow]}>
+          <Text style={[styles.fatwaHeading, isDark && styles.textLight]}>
+            {t.fatwaList} ({filteredFatwas.length})
+          </Text>
+          <TouchableOpacity
+            style={[styles.scheduleChipBtn, isDark && styles.scheduleBtnDark, isRTL && styles.rtlRow]}
+            onPress={() => setShowScheduleModal(true)}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="calendar-outline" size={16} color="#0D9488" />
+            <Text style={styles.scheduleChipText}>{t.weeklySchedule}</Text>
+          </TouchableOpacity>
+        </View>
 
-            {(news || []).map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                style={[
-                  styles.newsCard,
-                  isDark && styles.newsCardDark,
-                  item.pinned && styles.newsCardPinned,
-                ]}
-                onPress={() => setSelectedNewsDetail(item)}
-                activeOpacity={0.8}
-              >
-                <View style={[styles.newsHeader, isRTL && styles.rtlRow]}>
-                  {item.pinned && (
-                    <View style={styles.pinnedTag}>
-                      <Ionicons name="pin" size={12} color="#D97706" />
-                      <Text style={styles.pinnedTagText}>PINNED</Text>
-                    </View>
-                  )}
-                  <Text style={styles.newsDate}>{item.date}</Text>
-                </View>
-
-                <Text style={[styles.newsTitle, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}>
-                  {getTitle(item)}
-                </Text>
-                <Text style={[styles.newsBody, isDark && styles.newsBodyDark, isRTL && { textAlign: 'right' }]}>
-                  {getBody(item)}
-                </Text>
-
-                <View style={[styles.newsFooter, isRTL && styles.rtlRow]}>
-                  <TouchableOpacity
-                    style={[styles.shareBtn, isRTL && styles.rtlRow]}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      shareItem(getTitle(item), getBody(item));
-                    }}
-                  >
-                    <Ionicons name="share-outline" size={16} color="#0D9488" />
-                    <Text style={styles.shareBtnText}>{t.copyShare}</Text>
-                  </TouchableOpacity>
-                </View>
+        <View>
+          {/* Search Input */}
+          <View style={[styles.searchBar, isDark && styles.searchBarDark, isRTL && styles.rtlRow]}>
+            <Ionicons name="search" size={18} color="#94A3B8" />
+            <TextInput
+              style={[styles.searchInput, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}
+              placeholder={t.searchPlaceholder}
+              placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <Ionicons name="close-circle" size={18} color="#94A3B8" />
               </TouchableOpacity>
-            ))}
+            )}
           </View>
-        )}
-
-        {/* Fatwa Tab Content */}
-        {activeTab === 'fatwa' && (
-          <View>
-            {/* Search Input */}
-            <View style={[styles.searchBar, isDark && styles.searchBarDark, isRTL && styles.rtlRow]}>
-              <Ionicons name="search" size={18} color="#94A3B8" />
-              <TextInput
-                style={[styles.searchInput, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}
-                placeholder={t.searchPlaceholder}
-                placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-              />
-              {searchQuery.length > 0 && (
-                <TouchableOpacity onPress={() => setSearchQuery('')}>
-                  <Ionicons name="close-circle" size={18} color="#94A3B8" />
-                </TouchableOpacity>
-              )}
-            </View>
 
             {/* Category Filter Chips */}
             <ScrollView
@@ -422,8 +328,7 @@ export const NewsFatwaScreen = () => {
                 </View>
               );
             })}
-          </View>
-        )}
+        </View>
       </ScrollView>
 
       {/* Weekly Schedule Modal (FR-APP-52) */}
@@ -445,7 +350,7 @@ export const NewsFatwaScreen = () => {
             {(schedule || []).map((item, idx) => (
               <View
                 key={item.id || idx}
-                style={[styles.scheduleItemCard, isDark && styles.newsCardDark]}
+                style={[styles.scheduleItemCard, isDark && styles.cardSurfaceDark]}
               >
                 <View style={[styles.scheduleTop, isRTL && styles.rtlRow]}>
                   <Text style={styles.scheduleDay}>
@@ -472,83 +377,6 @@ export const NewsFatwaScreen = () => {
           </ScrollView>
         </View>
       </Modal>
-
-      {/* Full News Reader Modal (FR-APP-50) */}
-      <Modal
-        visible={!!selectedNewsDetail}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setSelectedNewsDetail(null)}
-      >
-        {selectedNewsDetail && (
-          <View style={[styles.modalContent, isDark && styles.containerDark]}>
-            <View style={[styles.modalHeader, isRTL && styles.rtlRow]}>
-              <View style={[styles.newsHeader, isRTL && styles.rtlRow]}>
-                {selectedNewsDetail.pinned && (
-                  <View style={styles.pinnedTag}>
-                    <Ionicons name="pin" size={12} color="#D97706" />
-                    <Text style={styles.pinnedTagText}>PINNED</Text>
-                  </View>
-                )}
-                <Text style={styles.newsDate}>{selectedNewsDetail.date}</Text>
-              </View>
-              <TouchableOpacity onPress={() => setSelectedNewsDetail(null)}>
-                <Ionicons name="close" size={24} color={isDark ? '#F8FAFC' : '#0F172A'} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView contentContainerStyle={{ padding: 20 }}>
-              <View style={[styles.detailBannerBox, isDark && styles.newsCardDark]}>
-                <Ionicons name="newspaper-outline" size={48} color="#0D9488" />
-              </View>
-
-              <Text
-                style={[
-                  styles.newsDetailHeading,
-                  isDark && styles.textLight,
-                  isRTL && { textAlign: 'right' },
-                ]}
-              >
-                {getTitle(selectedNewsDetail)}
-              </Text>
-
-              <Text
-                style={[
-                  styles.newsDetailBody,
-                  isDark && styles.newsBodyDark,
-                  isRTL && { textAlign: 'right' },
-                ]}
-              >
-                {getBody(selectedNewsDetail)}
-              </Text>
-
-              <View style={{ marginTop: 24, flexDirection: 'row', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <TouchableOpacity
-                  style={styles.detailShareBtn}
-                  onPress={() =>
-                    shareItem(getTitle(selectedNewsDetail), getBody(selectedNewsDetail))
-                  }
-                >
-                  <Ionicons name="share-social-outline" size={18} color="#FFFFFF" />
-                  <Text style={styles.detailShareBtnText}>{t.copyShare}</Text>
-                </TouchableOpacity>
-
-                {selectedNewsDetail.telegram_msg_id && (
-                  <TouchableOpacity
-                    style={[styles.detailShareBtn, { backgroundColor: '#0284C7' }]}
-                    onPress={() =>
-                      Linking.openURL(`https://t.me/abdulham/${selectedNewsDetail.telegram_msg_id}`).catch(() => { })
-                    }
-                  >
-                    <Ionicons name="paper-plane-outline" size={18} color="#FFFFFF" />
-                    <Text style={styles.detailShareBtnText}>@abdulham</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            </ScrollView>
-          </View>
-        )}
-      </Modal>
     </View>
   );
 };
@@ -568,31 +396,34 @@ const styles = StyleSheet.create({
   rtlRow: {
     flexDirection: 'row-reverse',
   },
-  segmentContainer: {
+  fatwaTopRow: {
     flexDirection: 'row',
-    margin: 16,
-    marginBottom: 8,
-    backgroundColor: '#E2E8F0',
-    borderRadius: 12,
-    padding: 4,
-  },
-  segmentDark: {
-    backgroundColor: '#1E293B',
-  },
-  segmentBtn: {
-    flex: 1,
-    paddingVertical: 8,
     alignItems: 'center',
-    borderRadius: 10,
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    gap: 10,
   },
-  segmentBtnActive: {
-    backgroundColor: '#FFFFFF',
-    elevation: 2,
+  fatwaHeading: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+    flex: 1,
   },
-  segmentBtnActiveDark: {
-    backgroundColor: '#0F2926',
+  scheduleChipBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#F0FDFA',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#0D9488',
+    borderColor: '#CCFBF1',
+  },
+  scheduleChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0D9488',
   },
   fatwaChipRow: {
     gap: 8,
@@ -620,111 +451,13 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '700',
   },
-  segmentText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#64748B',
-  },
-  segmentTextActive: {
-    color: '#0D9488',
-  },
-  scheduleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F0FDFA',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#CCFBF1',
-    gap: 12,
-  },
   scheduleBtnDark: {
     backgroundColor: '#1E293B',
     borderColor: '#334155',
   },
-  scheduleBtnInfo: {
-    flex: 1,
-  },
-  scheduleBtnTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  scheduleBtnSub: {
-    fontSize: 11,
-    color: '#64748B',
-  },
-  newsCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  newsCardDark: {
+  cardSurfaceDark: {
     backgroundColor: '#1E293B',
     borderColor: '#334155',
-  },
-  newsCardPinned: {
-    borderLeftWidth: 4,
-    borderLeftColor: '#D97706',
-  },
-  newsHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  pinnedTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FFFBEB',
-    paddingVertical: 2,
-    paddingHorizontal: 8,
-    borderRadius: 6,
-  },
-  pinnedTagText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#D97706',
-  },
-  newsDate: {
-    fontSize: 11,
-    color: '#94A3B8',
-  },
-  newsTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginBottom: 6,
-  },
-  newsBody: {
-    fontSize: 13,
-    color: '#475569',
-    lineHeight: 18,
-    marginBottom: 12,
-  },
-  newsBodyDark: {
-    color: '#CBD5E1',
-  },
-  newsFooter: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-  },
-  shareBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-  },
-  shareBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0D9488',
   },
   searchBar: {
     flexDirection: 'row',
@@ -893,41 +626,5 @@ const styles = StyleSheet.create({
   },
   textMutedDark: {
     color: '#94A3B8',
-  },
-  detailBannerBox: {
-    height: 120,
-    backgroundColor: '#F0FDFA',
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 18,
-    borderWidth: 1,
-    borderColor: '#CCFBF1',
-  },
-  newsDetailHeading: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#0F172A',
-    marginBottom: 12,
-    lineHeight: 26,
-  },
-  newsDetailBody: {
-    fontSize: 15,
-    color: '#334155',
-    lineHeight: 24,
-  },
-  detailShareBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#0D9488',
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 14,
-  },
-  detailShareBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#FFFFFF',
   },
 });

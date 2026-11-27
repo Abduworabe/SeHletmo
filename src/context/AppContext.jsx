@@ -22,7 +22,6 @@ import {
   INITIAL_SERIES,
   INITIAL_LESSONS,
   INITIAL_PDFS,
-  INITIAL_NEWS,
   INITIAL_FATWAS,
   INITIAL_SCHEDULE,
 } from '../data/initialCatalog';
@@ -109,7 +108,6 @@ export const AppProvider = ({ children }) => {
     return [...uniqueExtra, ...INITIAL_LESSONS];
   });
   const [pdfs] = useState(INITIAL_PDFS);
-  const [news] = useState(INITIAL_NEWS);
   const [fatwas] = useState(INITIAL_FATWAS);
   const [schedule] = useState(INITIAL_SCHEDULE);
 
@@ -167,10 +165,8 @@ export const AppProvider = ({ children }) => {
   const [notificationTopics, setNotificationTopics] = useState(
     saved.notificationTopics || {
       lessons: true,
-      news: true,
       fatwa: true,
       khutbah: true,
-      announcements: true,
     }
   );
   const [currentPushNotification, setCurrentPushNotification] = useState(null);
@@ -879,7 +875,6 @@ export const AppProvider = ({ children }) => {
     series,
     lessons,
     pdfs,
-    news,
     fatwas,
     schedule,
     downloadedIds,

@@ -288,15 +288,6 @@ export const MoreScreen = ({ onOpenProfile }) => {
                   : 'New Lessons & Series',
             },
             {
-              key: 'news',
-              label:
-                language === 'ar'
-                  ? 'الأخبار والإعلانات'
-                  : language === 'am'
-                  ? 'ዜናዎችና ማስታወቂያዎች'
-                  : 'News & Announcements',
-            },
-            {
               key: 'fatwa',
               label:
                 language === 'ar'
