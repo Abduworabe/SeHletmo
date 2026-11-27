@@ -25,6 +25,18 @@ import {
   INITIAL_FATWAS,
   INITIAL_SCHEDULE,
 } from '../data/initialCatalog';
+import {
+  toLocalDateKey,
+  computeCurrentStreak,
+  normalizeListeningStats,
+  createEmptyProgress,
+  registerOfflineAccount,
+  authenticateOfflineAccount,
+  resetOfflineAccountPassword,
+  updateOfflineAccountData,
+  saveGuestProgressSnapshot,
+  loadGuestProgressSnapshot,
+} from '../utils/offlineAuth';
 
 const AppContext = createContext(null);
 
@@ -38,6 +50,11 @@ export const AppProvider = ({ children }) => {
   }, []);
 
   const saved = initialHydration.saved;
+  const isLegacySeed =
+    !saved.progressSchemaV2 &&
+    (!saved.completedLessonIds || saved.completedLessonIds.length === 0) &&
+    saved.userXP === 320 &&
+    saved.listeningStats?.totalMinutes === 185;
 
   const [language, setLanguage] = useState(saved.language || 'am'); // 'am' | 'ar' | 'en'
   const [theme, setTheme] = useState(saved.theme || 'light'); // 'light' | 'dark'
@@ -55,7 +72,7 @@ export const AppProvider = ({ children }) => {
   );
   const [isOffline, setIsOffline] = useState(false);
 
-  // User Profile & Authentication (User Track Progress & Profile)
+  // User Profile & Authentication (Offline Local Accounts + Guest Profile)
   const [user, setUser] = useState(
     saved.user || {
       id: 'usr_guest',
@@ -64,28 +81,29 @@ export const AppProvider = ({ children }) => {
       phone: '',
       avatar: 'scholar',
       isLoggedIn: false,
-      joinedDate: '2026-11-23',
+      joinedDate: toLocalDateKey(),
       dailyGoalMinutes: 30,
     }
   );
   const [isAuthModalVisible, setIsAuthModalVisible] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState('login'); // 'login' | 'signup'
+  const [authModalMode, setAuthModalMode] = useState('login'); // 'login' | 'signup' | 'reset'
 
-  // Progress, XP & Achievements Tracking
+  // Progress, XP & Achievements Tracking (strictly real earned metrics)
   const [completedLessonIds, setCompletedLessonIds] = useState(
-    new Set(saved.completedLessonIds || [])
+    () => new Set(isLegacySeed ? [] : saved.completedLessonIds || [])
   );
-  const [unlockedAchievementIds, setUnlockedAchievementIds] = useState(
-    new Set(saved.unlockedAchievementIds || ['ach_first_lesson', 'ach_streak_3'])
-  );
-  const [userXP, setUserXP] = useState(typeof saved.userXP === 'number' ? saved.userXP : 320);
-  const [listeningStats, setListeningStats] = useState(
-    saved.listeningStats || {
-      totalMinutes: 185,
-      streakDays: 3,
-      todayMinutes: 25,
-      lastActiveDate: '2026-11-23',
+  const [unlockedAchievementIds, setUnlockedAchievementIds] = useState(() => {
+    const initialSet = new Set(isLegacySeed ? [] : saved.unlockedAchievementIds || []);
+    if (initialHydration.audioScan.downloadedIds.length >= 3) {
+      initialSet.add('ach_download_3');
     }
+    return initialSet;
+  });
+  const [userXP, setUserXP] = useState(
+    isLegacySeed ? 0 : typeof saved.userXP === 'number' ? saved.userXP : 0
+  );
+  const [listeningStats, setListeningStats] = useState(() =>
+    normalizeListeningStats(isLegacySeed ? null : saved.listeningStats, toLocalDateKey())
   );
   const [recentAchievementToast, setRecentAchievementToast] = useState(null);
 
@@ -149,16 +167,16 @@ export const AppProvider = ({ children }) => {
 
   // Favorites & History (FR-APP-42, FR-APP-43)
   const [favoriteIds, setFavoriteIds] = useState(
-    new Set(saved.favoriteIds || ['ser_haqq_awkad', 'les_2806'])
+    () => new Set(isLegacySeed ? [] : saved.favoriteIds || [])
   );
   const [recentlyPlayedIds, setRecentlyPlayedIds] = useState(
-    saved.recentlyPlayedIds || ['les_2806', 'les_2726']
+    isLegacySeed ? [] : saved.recentlyPlayedIds || []
   );
   const [playbackPositions, setPlaybackPositions] = useState(
-    saved.playbackPositions || { les_2806: 420 }
+    isLegacySeed ? {} : saved.playbackPositions || {}
   );
   const [lastPlayedLessonId, setLastPlayedLessonId] = useState(
-    saved.lastPlayedLessonId || 'les_2806'
+    isLegacySeed ? null : saved.lastPlayedLessonId || null
   );
 
   // Notification Preferences (FR-NOT-01 to 04)
@@ -190,16 +208,10 @@ export const AppProvider = ({ children }) => {
     return online;
   }, []);
 
-  // Persist user progress, preferences, playback state & synced lessons automatically
+  // Persist user progress, preferences, playback state & synced lessons automatically offline
   useEffect(() => {
     const timer = setTimeout(() => {
-      savePersistedAppState({
-        language,
-        theme,
-        fontSize,
-        isWifiOnly,
-        hasCompletedOnboarding,
-        user,
+      const progressSnapshot = {
         completedLessonIds: Array.from(completedLessonIds),
         unlockedAchievementIds: Array.from(unlockedAchievementIds),
         userXP,
@@ -208,9 +220,25 @@ export const AppProvider = ({ children }) => {
         recentlyPlayedIds,
         playbackPositions,
         lastPlayedLessonId,
+        dailyGoalMinutes: user?.dailyGoalMinutes || 30,
+      };
+      savePersistedAppState({
+        progressSchemaV2: 2,
+        language,
+        theme,
+        fontSize,
+        isWifiOnly,
+        hasCompletedOnboarding,
+        user,
+        ...progressSnapshot,
         notificationTopics,
         syncedLessons,
       });
+      if (user?.isLoggedIn && user?.id && user.id !== 'usr_guest') {
+        updateOfflineAccountData(user.id, { userUpdates: user, progress: progressSnapshot });
+      } else {
+        saveGuestProgressSnapshot(progressSnapshot);
+      }
     }, 350);
     return () => clearTimeout(timer);
   }, [
@@ -554,53 +582,222 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  const loginUser = (name, email) => {
-    setUser({
-      id: `usr_${Date.now()}`,
-      name: name || 'አሕመድ (Ahmed)',
-      email: email || 'student@latamo.org',
-      phone: '',
-      avatar: 'scholar',
-      isLoggedIn: true,
-      joinedDate: '2026-11-23',
-      dailyGoalMinutes: 30,
-    });
-    setIsAuthModalVisible(false);
+  const buildProgressSnapshot = useCallback(
+    () => ({
+      completedLessonIds: Array.from(completedLessonIdsRef.current || []),
+      unlockedAchievementIds: Array.from(unlockedAchievementIdsRef.current || []),
+      userXP: userXPRef.current || 0,
+      listeningStats: normalizeListeningStats(listeningStatsRef.current, toLocalDateKey()),
+      favoriteIds: Array.from(favoriteIds || []),
+      recentlyPlayedIds,
+      playbackPositions,
+      lastPlayedLessonId,
+      dailyGoalMinutes: userRef.current?.dailyGoalMinutes || 30,
+    }),
+    [favoriteIds, recentlyPlayedIds, playbackPositions, lastPlayedLessonId]
+  );
+
+  const applyProgressSnapshot = useCallback((progress) => {
+    const safe = progress || createEmptyProgress();
+    const nextComp = new Set(safe.completedLessonIds || []);
+    const nextAch = new Set(safe.unlockedAchievementIds || []);
+    if ((downloadedIds?.size || 0) >= 3) {
+      nextAch.add('ach_download_3');
+    }
+    const nextXP = typeof safe.userXP === 'number' ? safe.userXP : 0;
+    const nextStats = normalizeListeningStats(safe.listeningStats, toLocalDateKey());
+
+    completedLessonIdsRef.current = nextComp;
+    unlockedAchievementIdsRef.current = nextAch;
+    userXPRef.current = nextXP;
+    listeningStatsRef.current = nextStats;
+
+    setCompletedLessonIds(nextComp);
+    setUnlockedAchievementIds(nextAch);
+    setUserXP(nextXP);
+    setListeningStats(nextStats);
+    setFavoriteIds(new Set(safe.favoriteIds || []));
+    setRecentlyPlayedIds(safe.recentlyPlayedIds || []);
+    setPlaybackPositions(safe.playbackPositions || {});
+    setLastPlayedLessonId(safe.lastPlayedLessonId || null);
+  }, [downloadedIds]);
+
+  const getLocalizedAuthError = (code) => {
+    const msgs = {
+      INVALID_NAME: {
+        ar: 'يرجى إدخال الاسم الكامل (حرفين على الأقل)',
+        am: 'እባክዎ ትክክለኛ ሙሉ ስም ያስገቡ (ቢያንስ 2 ፊደላት)',
+        en: 'Please enter your full name (at least 2 characters).',
+      },
+      INVALID_EMAIL: {
+        ar: 'يرجى إدخال بريد إلكتروني صحيح',
+        am: 'እባክዎ ትክክለኛ የኢሜይል አድራሻ ያስገቡ',
+        en: 'Please enter a valid email address.',
+      },
+      WEAK_PASSWORD: {
+        ar: 'كلمة المرور يجب أن تكون 6 أحرف على الأقل',
+        am: 'የይለፍ ቃል ቢያንስ 6 ፊደላት/ቁጥሮች መሆን አለበት',
+        en: 'Password must be at least 6 characters long.',
+      },
+      EMAIL_EXISTS: {
+        ar: 'هذا البريد الإلكتروني مسجل مسبقاً، يرجى تسجيل الدخول',
+        am: 'ይህ ኢሜይል ቀድሞ ተመዝግቧል! እባክዎ በመግቢያ (Sign In) ይግቡ',
+        en: 'An account with this email already exists. Please Sign In.',
+      },
+      PHONE_EXISTS: {
+        ar: 'رقم الهاتف هذا مسجل في حساب آخر',
+        am: 'ይህ ስልክ ቁጥር በሌላ መለያ ተመዝግቧል',
+        en: 'This phone number is already linked to another account.',
+      },
+      MISSING_IDENTIFIER: {
+        ar: 'يرجى إدخال البريد الإلكتروني أو رقم الهاتف',
+        am: 'እባክዎ ኢሜይል ወይም ስልክ ቁጥርዎን ያስገቡ',
+        en: 'Please enter your email or phone number.',
+      },
+      MISSING_PASSWORD: {
+        ar: 'يرجى إدخال كلمة المرور',
+        am: 'እባክዎ የይለፍ ቃልዎን ያስገቡ',
+        en: 'Please enter your password.',
+      },
+      ACCOUNT_NOT_FOUND: {
+        ar: 'لا يوجد حساب مسجل بهذه البيانات. أنشئ حساباً جديداً أولاً',
+        am: 'በዚህ ኢሜይል/ስልክ የተመዘገበ መለያ አልተገኘም። መጀመሪያ ይመዝገቡ (Sign Up)',
+        en: 'No offline account found with those details. Please Sign Up first.',
+      },
+      WRONG_PASSWORD: {
+        ar: 'كلمة المرور غير صحيحة',
+        am: 'የይለፍ ቃሉ ትክክል አይደለም! እባክዎ ደግመው ይሞክሩ',
+        en: 'Incorrect password. Please try again.',
+      },
+      MISSING_VERIFICATION: {
+        ar: 'أدخل رقم الهاتف أو الاسم المسجل للتحقق',
+        am: 'ማንነትዎን ለማረጋገጥ ስምዎን ወይም የተመዘገበ ስልክ ቁጥርዎን ያስገቡ',
+        en: 'Enter your registered phone number or full name to verify.',
+      },
+      VERIFICATION_FAILED: {
+        ar: 'تعذر التحقق من الاسم أو رقم الهاتف المسجل',
+        am: 'ያስገቡት ስም ወይም ስልክ ቁጥር ከተመዘገበው መለያ ጋር አልተገናኘም',
+        en: 'Verification details did not match our stored account record.',
+      },
+    };
+    const item = msgs[code] || msgs.ACCOUNT_NOT_FOUND;
+    return item[language] || item.en;
   };
 
-  const signupUser = (name, email, phone) => {
-    setUser({
-      id: `usr_${Date.now()}`,
-      name: name,
-      email: email,
-      phone: phone || '',
-      avatar: 'scholar',
-      isLoggedIn: true,
-      joinedDate: new Date().toISOString().slice(0, 10),
-      dailyGoalMinutes: 30,
-    });
+  const loginUser = async ({ identifier, password }) => {
+    const res = authenticateOfflineAccount({ identifier, password });
+    if (!res.ok) {
+      return { ok: false, code: res.code, error: getLocalizedAuthError(res.code) };
+    }
+    const currentSnap = buildProgressSnapshot();
+    if (userRef.current?.isLoggedIn && userRef.current.id !== res.user.id) {
+      await updateOfflineAccountData(userRef.current.id, {
+        userUpdates: userRef.current,
+        progress: currentSnap,
+      });
+    } else if (!userRef.current?.isLoggedIn) {
+      await saveGuestProgressSnapshot(currentSnap);
+    }
+
+    userRef.current = res.user;
+    setUser(res.user);
+    applyProgressSnapshot(res.progress);
     setIsAuthModalVisible(false);
+    setCurrentPushNotification({
+      topic: 'lessons',
+      title: language === 'ar' ? `أهلاً بعودتك، ${res.user.name}` : language === 'am' ? `እንኳን በደህና ተመለሱ፣ ${res.user.name}` : `Welcome back, ${res.user.name}`,
+      body: language === 'ar' ? 'تم استرجاع تقدمك وإحصائياتك بنجاح' : language === 'am' ? 'የትምህርት ሂደትዎ እና ነጥቦችዎ ተመልሰዋል' : 'Your saved learning progress has been restored.',
+    });
+    return { ok: true, user: res.user };
   };
 
-  const logoutUser = () => {
-    setUser({
+  const signupUser = async ({ name, email, phone, password }) => {
+    const currentSnap = buildProgressSnapshot();
+    const hasGuestEarnedProgress =
+      !userRef.current?.isLoggedIn &&
+      (currentSnap.completedLessonIds.length > 0 ||
+        currentSnap.userXP > 0 ||
+        (currentSnap.listeningStats?.totalMinutes || 0) > 0);
+
+    const res = await registerOfflineAccount({
+      name,
+      email,
+      phone,
+      password,
+      seedProgress: hasGuestEarnedProgress ? currentSnap : null,
+    });
+
+    if (!res.ok) {
+      return { ok: false, code: res.code, error: getLocalizedAuthError(res.code) };
+    }
+
+    if (hasGuestEarnedProgress) {
+      await saveGuestProgressSnapshot(createEmptyProgress());
+    } else if (userRef.current?.isLoggedIn) {
+      await updateOfflineAccountData(userRef.current.id, {
+        userUpdates: userRef.current,
+        progress: currentSnap,
+      });
+    }
+
+    userRef.current = res.user;
+    setUser(res.user);
+    applyProgressSnapshot(res.progress);
+    setIsAuthModalVisible(false);
+    setCurrentPushNotification({
+      topic: 'lessons',
+      title: language === 'ar' ? `تم إنشاء الحساب، ${res.user.name}` : language === 'am' ? `መለያዎ ተከፍቷል፣ ${res.user.name}` : `Account created, ${res.user.name}`,
+      body: language === 'ar' ? 'حسابك وتقدمك محفوظان للعمل أوفلاين بالكامل' : language === 'am' ? 'መለያዎ እና የትምህርት ሂደትዎ ያለ ኢንተርኔት በስልክዎ ተቀምጠዋል' : 'Your offline profile and study progress are saved locally.',
+    });
+    return { ok: true, user: res.user };
+  };
+
+  const resetPasswordOffline = async ({ email, verifyText, newPassword }) => {
+    const res = await resetOfflineAccountPassword({ email, verifyText, newPassword });
+    if (!res.ok) {
+      return { ok: false, code: res.code, error: getLocalizedAuthError(res.code) };
+    }
+    return { ok: true };
+  };
+
+  const logoutUser = async () => {
+    const currentSnap = buildProgressSnapshot();
+    if (userRef.current?.isLoggedIn && userRef.current.id !== 'usr_guest') {
+      await updateOfflineAccountData(userRef.current.id, {
+        userUpdates: userRef.current,
+        progress: currentSnap,
+      });
+    }
+    const guestSnap = loadGuestProgressSnapshot() || createEmptyProgress();
+    const guestUser = {
       id: 'usr_guest',
       name: 'ተማሪ (Guest Student)',
       email: '',
       phone: '',
       avatar: 'scholar',
       isLoggedIn: false,
-      joinedDate: '2026-11-23',
-      dailyGoalMinutes: 30,
-    });
+      joinedDate: toLocalDateKey(),
+      dailyGoalMinutes: guestSnap.dailyGoalMinutes || 30,
+    };
+    userRef.current = guestUser;
+    setUser(guestUser);
+    applyProgressSnapshot(guestSnap);
   };
 
   const updateUserProfile = (updates) => {
-    setUser((prev) => ({ ...prev, ...updates }));
+    setUser((prev) => {
+      const next = { ...prev, ...updates };
+      userRef.current = next;
+      return next;
+    });
   };
 
   const setDailyGoal = (minutes) => {
-    setUser((prev) => ({ ...prev, dailyGoalMinutes: minutes }));
+    setUser((prev) => {
+      const next = { ...prev, dailyGoalMinutes: minutes };
+      userRef.current = next;
+      return next;
+    });
   };
 
   const unlockAchievement = useCallback((achId) => {
@@ -631,6 +828,60 @@ export const AppProvider = ({ children }) => {
     }
   }, []);
 
+  const recordDailyStudyActivity = useCallback(
+    (extraMins = 0) => {
+      const todayKey = toLocalDateKey();
+      const prev = normalizeListeningStats(listeningStatsRef.current, todayKey);
+      const nextTotal = prev.totalMinutes + extraMins;
+      const nextToday = prev.todayMinutes + extraMins;
+
+      const rawMap = { ...prev.dailyMinutesMap, [todayKey]: nextToday };
+      const sortedMapKeys = Object.keys(rawMap).sort();
+      const trimmedMap = {};
+      for (const k of sortedMapKeys.slice(-30)) {
+        trimmedMap[k] = rawMap[k];
+      }
+
+      const activeSet = new Set(prev.activeDates || []);
+      activeSet.add(todayKey);
+      const nextActiveDates = Array.from(activeSet).sort().slice(-120);
+      const nextStreak = computeCurrentStreak(nextActiveDates, todayKey);
+
+      const updated = {
+        totalMinutes: nextTotal,
+        todayMinutes: nextToday,
+        streakDays: nextStreak,
+        lastActiveDate: todayKey,
+        activeDates: nextActiveDates,
+        dailyMinutesMap: trimmedMap,
+      };
+      listeningStatsRef.current = updated;
+      setListeningStats(updated);
+
+      if (nextStreak >= 3) {
+        unlockAchievement('ach_streak_3');
+      }
+      if (nextTotal >= 300) {
+        unlockAchievement('ach_hours_5');
+      }
+
+      const goal = userRef.current?.dailyGoalMinutes || 30;
+      if (extraMins > 0 && prev.todayMinutes < goal && nextToday >= goal) {
+        setCurrentPushNotification({
+          topic: 'lessons',
+          title: 'የዕለቱ ግብ ተጠናቋል! 🎉',
+          body: `የዛሬውን የ${goal} ደቂቃ የትምህርት ግብዎን በተሳካ ሁኔታ አጠናቀዋል! (+100 XP)`,
+        });
+        addKnowledgeXP(100);
+      }
+
+      if (extraMins > 0) {
+        addKnowledgeXP(extraMins * 2);
+      }
+    },
+    [unlockAchievement, addKnowledgeXP]
+  );
+
   const markLessonComplete = useCallback(
     (lessonId) => {
       if (completedLessonIdsRef.current.has(lessonId)) return;
@@ -639,6 +890,7 @@ export const AppProvider = ({ children }) => {
       setCompletedLessonIds(next);
 
       unlockAchievement('ach_first_lesson');
+      recordDailyStudyActivity(0);
 
       const allLessons = lessonsRef.current || [];
       const aqeedahCompleted = allLessons.filter(
@@ -672,7 +924,7 @@ export const AppProvider = ({ children }) => {
         }
       }
     },
-    [unlockAchievement, addKnowledgeXP]
+    [unlockAchievement, addKnowledgeXP, recordDailyStudyActivity]
   );
 
   const toggleLessonComplete = useCallback(
@@ -691,34 +943,9 @@ export const AppProvider = ({ children }) => {
 
   const addListeningMinutes = useCallback(
     (mins = 1) => {
-      const prev = listeningStatsRef.current;
-      const newTotal = prev.totalMinutes + mins;
-      const newToday = prev.todayMinutes + mins;
-      const updated = {
-        ...prev,
-        totalMinutes: newTotal,
-        todayMinutes: newToday,
-      };
-      listeningStatsRef.current = updated;
-      setListeningStats(updated);
-
-      if (newTotal >= 300) {
-        unlockAchievement('ach_hours_5');
-      }
-
-      const goal = userRef.current?.dailyGoalMinutes || 30;
-      if (prev.todayMinutes < goal && newToday >= goal) {
-        setCurrentPushNotification({
-          topic: 'lessons',
-          title: 'የዕለቱ ግብ ተጠናቋል! 🎉',
-          body: `የዛሬውን የ${goal} ደቂቃ የትምህርት ግብዎን በተሳካ ሁኔታ አጠናቀዋል! (+100 XP)`,
-        });
-        addKnowledgeXP(100);
-      }
-
-      addKnowledgeXP(mins * 2);
+      recordDailyStudyActivity(Math.max(1, mins));
     },
-    [unlockAchievement, addKnowledgeXP]
+    [recordDailyStudyActivity]
   );
 
   const getSeriesProgress = (seriesId) => {
@@ -727,6 +954,14 @@ export const AppProvider = ({ children }) => {
     const completed = seriesLessons.filter((l) => completedLessonIds.has(l.id)).length;
     const percent = Math.round((completed / seriesLessons.length) * 100);
     return { completed, total: seriesLessons.length, percent };
+  };
+
+  const getCategoryProgress = (categoryId) => {
+    const catLessons = (lessons || []).filter((l) => l.categoryId === categoryId);
+    if (!catLessons.length) return { completed: 0, total: 0, percent: 0 };
+    const completed = catLessons.filter((l) => completedLessonIds.has(l.id)).length;
+    const percent = Math.round((completed / catLessons.length) * 100);
+    return { completed, total: catLessons.length, percent };
   };
 
   // Telegram Auto-Sync State & Controls
@@ -923,6 +1158,7 @@ export const AppProvider = ({ children }) => {
     loginUser,
     signupUser,
     logoutUser,
+    resetPasswordOffline,
     updateUserProfile,
     setDailyGoal,
     completedLessonIds,
@@ -933,6 +1169,7 @@ export const AppProvider = ({ children }) => {
     listeningStats,
     addListeningMinutes,
     getSeriesProgress,
+    getCategoryProgress,
     recentAchievementToast,
     achievementsList: INITIAL_ACHIEVEMENTS,
     // Telegram Live Sync

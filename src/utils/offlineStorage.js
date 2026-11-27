@@ -1,8 +1,10 @@
+import { Platform } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { getLessonAudioUrl, getPdfUrl, getProxyOrigin, STREAM_CONFIG } from '../config/streamConfig';
 
 const STATE_FILENAME = 'app_state_v1.json';
+const WEB_STATE_KEY = 'sehletmo_app_state_v1';
 const AUDIO_DIR_NAME = 'offline_audio';
 const PDF_DIR_NAME = 'offline_pdfs';
 const KNOWN_AUDIO_EXTS = ['.mp3', '.m4a', '.ogg', '.opus', '.amr', '.3gpp', '.wav', '.aac'];
@@ -265,6 +267,13 @@ export function scanOfflinePdfDirectory() {
 
 export function loadPersistedAppState() {
   try {
+    if (Platform.OS === 'web') {
+      if (typeof globalThis.localStorage !== 'undefined') {
+        const raw = globalThis.localStorage.getItem(WEB_STATE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      }
+      return null;
+    }
     const file = new File(Paths.document, STATE_FILENAME);
     if (!file.exists || file.size === 0) return null;
     const raw = file.textSync();
@@ -278,6 +287,12 @@ export function loadPersistedAppState() {
 
 export async function savePersistedAppState(stateObj) {
   try {
+    if (Platform.OS === 'web') {
+      if (typeof globalThis.localStorage !== 'undefined') {
+        globalThis.localStorage.setItem(WEB_STATE_KEY, JSON.stringify(stateObj));
+      }
+      return;
+    }
     const file = new File(Paths.document, STATE_FILENAME);
     await file.write(JSON.stringify(stateObj));
   } catch (err) {

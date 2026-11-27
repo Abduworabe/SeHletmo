@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
+import { shiftDateKey, toLocalDateKey } from '../utils/offlineAuth';
 
 export const ProfileModal = ({ visible, onClose }) => {
   const {
@@ -27,15 +28,22 @@ export const ProfileModal = ({ visible, onClose }) => {
     achievementsList,
     setDailyGoal,
     updateUserProfile,
+    categories,
     series,
+    lessons,
+    downloadedIds,
+    savedPdfNames,
     getSeriesProgress,
+    getCategoryProgress,
+    navigateToCategory,
+    navigateToSeries,
     language,
     theme,
     isRTL,
   } = useApp();
 
   const isDark = theme === 'dark';
-  const [activeTab, setActiveTab] = useState('achievements'); // 'achievements' | 'series'
+  const [activeTab, setActiveTab] = useState('achievements'); // 'achievements' | 'categories' | 'series'
   const [showCertificate, setShowCertificate] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [draftName, setDraftName] = useState(user?.name || '');
@@ -49,10 +57,77 @@ export const ProfileModal = ({ visible, onClose }) => {
 
   const goalPercent = Math.min(
     100,
-    Math.round((listeningStats.todayMinutes / (user.dailyGoalMinutes || 30)) * 100)
+    Math.round(((listeningStats?.todayMinutes || 0) / Math.max(1, user?.dailyGoalMinutes || 30)) * 100)
   );
 
-  const totalHours = (listeningStats.totalMinutes / 60).toFixed(1);
+  const totalHours = ((listeningStats?.totalMinutes || 0) / 60).toFixed(1);
+  const totalLessonsCount = (lessons || []).length;
+  const offlineReadyCount = (downloadedIds?.size || 0) + (savedPdfNames?.size || 0);
+  const overallCompletionPct = totalLessonsCount > 0
+    ? Math.round((completedLessonIds.size / totalLessonsCount) * 100)
+    : 0;
+
+  // Real Last 7 Days Study Activity Chart derived strictly from dailyMinutesMap
+  const todayKey = toLocalDateKey();
+  const dailyMap = listeningStats?.dailyMinutesMap || {};
+  const last7Days = [];
+  for (let offset = -6; offset <= 0; offset += 1) {
+    const dk = shiftDateKey(todayKey, offset);
+    const dtParts = dk.split('-').map(Number);
+    const dtObj = new Date(dtParts[0], (dtParts[1] || 1) - 1, dtParts[2] || 1);
+    const shortLabel = dtObj.toLocaleDateString(
+      language === 'ar' ? 'ar' : 'en-US',
+      { weekday: 'short' }
+    ).slice(0, 3);
+    last7Days.push({
+      key: dk,
+      label: offset === 0 ? (language === 'ar' ? 'اليوم' : language === 'am' ? 'ዛሬ' : 'Today') : shortLabel,
+      minutes: Number(dailyMap[dk] || 0),
+      isToday: offset === 0,
+    });
+  }
+  const maxWeekMinutes = Math.max(
+    user?.dailyGoalMinutes || 30,
+    ...last7Days.map((d) => d.minutes),
+    10
+  );
+  const totalWeekMinutes = last7Days.reduce((acc, d) => acc + d.minutes, 0);
+
+  // Real progress value per achievement badge
+  const getAchievementProgress = (ach) => {
+    const target = ach.target || 1;
+    let current = 0;
+    if (ach.id === 'ach_first_lesson') {
+      current = Math.min(target, completedLessonIds.size);
+    } else if (ach.id === 'ach_streak_3') {
+      current = Math.min(target, listeningStats?.streakDays || 0);
+    } else if (ach.id === 'ach_aqeedah_5') {
+      current = Math.min(
+        target,
+        (lessons || []).filter((l) => l.categoryId === 'cat_aqeedah' && completedLessonIds.has(l.id)).length
+      );
+    } else if (ach.id === 'ach_series_1') {
+      const doneSeries = (series || []).filter((s) => {
+        const sp = getSeriesProgress(s.id);
+        return sp.total > 0 && sp.completed >= sp.total;
+      }).length;
+      current = Math.min(target, doneSeries);
+    } else if (ach.id === 'ach_hours_5') {
+      current = Math.min(target, listeningStats?.totalMinutes || 0);
+    } else if (ach.id === 'ach_silte_dawa') {
+      current = Math.min(
+        target,
+        (lessons || []).filter((l) => l.categoryId === 'cat_silte' && completedLessonIds.has(l.id)).length
+      );
+    } else if (ach.id === 'ach_download_3') {
+      current = Math.min(target, downloadedIds?.size || 0);
+    }
+    if (unlockedAchievementIds.has(ach.id)) {
+      current = Math.max(current, target);
+    }
+    const percent = Math.min(100, Math.round((current / Math.max(1, target)) * 100));
+    return { current, target, percent };
+  };
 
   const onShareCertificate = async () => {
     try {
@@ -145,37 +220,76 @@ export const ProfileModal = ({ visible, onClose }) => {
                 )}
 
                 <Text style={[styles.userEmail, isDark && styles.textMutedDark]}>
-                  {user.email || (language === 'ar' ? 'حساب محلي بدون مزامنة' : 'ያልተመዘገበ አካውንት')}
+                  {user.email
+                    ? `${user.email}${user.phone ? ` • ${user.phone}` : ''}`
+                    : language === 'ar'
+                      ? 'حساب محلي يعمل دون إنترنت'
+                      : language === 'am'
+                        ? 'የእንግዳ መለያ (ያለ ኢንተርኔት የሚሰራ)'
+                        : 'Guest profile (local offline progress)'}
                 </Text>
 
                 <Text style={styles.streakLabel}>
                   🔥 {listeningStats.streakDays} {language === 'ar' ? 'أيام متتالية' : 'ቀናት ተከታታይ'}
+                  {user.joinedDate ? ` • 📅 ${user.joinedDate}` : ''}
                 </Text>
               </View>
             </View>
 
             {/* Auth CTA */}
             {!user.isLoggedIn ? (
-              <TouchableOpacity
-                style={styles.loginCtaBtn}
-                onPress={() => {
-                  onClose();
-                  setAuthModalMode('login');
-                  setIsAuthModalVisible(true);
-                }}
-              >
-                <Ionicons name="log-in-outline" size={18} color="#FFFFFF" />
-                <Text style={styles.loginCtaText}>
-                  {language === 'ar' ? 'تسجيل الدخول للمزامنة' : 'ውጤቶችዎን ለማስቀመጥ ይግቡ (Sign In)'}
-                </Text>
-              </TouchableOpacity>
+              <View style={[styles.authBtnRow, isRTL && styles.rtlRow]}>
+                <TouchableOpacity
+                  style={[styles.loginCtaBtn, { flex: 1 }]}
+                  onPress={() => {
+                    onClose();
+                    setAuthModalMode('login');
+                    setIsAuthModalVisible(true);
+                  }}
+                >
+                  <Ionicons name="log-in-outline" size={17} color="#FFFFFF" />
+                  <Text style={styles.loginCtaText}>
+                    {language === 'ar' ? 'دخول' : language === 'am' ? 'ግባ (Sign In)' : 'Sign In'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.signupCtaBtn, isDark && styles.signupCtaBtnDark, { flex: 1 }]}
+                  onPress={() => {
+                    onClose();
+                    setAuthModalMode('signup');
+                    setIsAuthModalVisible(true);
+                  }}
+                >
+                  <Ionicons name="person-add-outline" size={16} color="#0D9488" />
+                  <Text style={styles.signupCtaText}>
+                    {language === 'ar' ? 'حساب جديد' : language === 'am' ? 'ተመዝገብ (Sign Up)' : 'Sign Up'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             ) : (
-              <TouchableOpacity style={styles.logoutBtn} onPress={logoutUser}>
-                <Ionicons name="log-out-outline" size={16} color="#EF4444" />
-                <Text style={styles.logoutText}>
-                  {language === 'ar' ? 'تسجيل الخروج' : 'ውጣ (Sign Out)'}
-                </Text>
-              </TouchableOpacity>
+              <View style={[styles.authBtnRow, isRTL && styles.rtlRow]}>
+                <TouchableOpacity
+                  style={[styles.switchAccountBtn, isDark && styles.switchAccountBtnDark]}
+                  onPress={() => {
+                    onClose();
+                    setAuthModalMode('login');
+                    setIsAuthModalVisible(true);
+                  }}
+                >
+                  <Ionicons name="swap-horizontal-outline" size={16} color="#0D9488" />
+                  <Text style={styles.switchAccountText}>
+                    {language === 'ar' ? 'تبديل الحساب' : language === 'am' ? 'መለያ ቀይር' : 'Switch Account'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.logoutBtn} onPress={logoutUser}>
+                  <Ionicons name="log-out-outline" size={16} color="#EF4444" />
+                  <Text style={styles.logoutText}>
+                    {language === 'ar' ? 'تسجيل الخروج' : 'ውጣ (Sign Out)'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             )}
           </View>
 
@@ -264,13 +378,13 @@ export const ProfileModal = ({ visible, onClose }) => {
             </View>
           </View>
 
-          {/* Lifetime Statistics Counters */}
+          {/* Real Lifetime Statistics Grid */}
           <View style={[styles.statsRow, isRTL && styles.rtlRow]}>
             <View style={[styles.statBox, isDark && styles.statBoxDark]}>
               <Ionicons name="time" size={20} color="#0D9488" />
               <Text style={[styles.statNumber, isDark && styles.textLight]}>{totalHours}h</Text>
               <Text style={[styles.statLabel, isDark && styles.textMutedDark]}>
-                {language === 'ar' ? 'ساعات الاستماع' : 'ጠቅላላ ሰዓት'}
+                {listeningStats.totalMinutes} {language === 'ar' ? 'د' : 'm'}
               </Text>
             </View>
 
@@ -280,23 +394,79 @@ export const ProfileModal = ({ visible, onClose }) => {
                 {completedLessonIds.size}
               </Text>
               <Text style={[styles.statLabel, isDark && styles.textMutedDark]}>
-                {language === 'ar' ? 'دروس مكتملة' : 'የተጠናቀቁ ደርሶች'}
+                /{totalLessonsCount} ({overallCompletionPct}%)
+              </Text>
+            </View>
+
+            <View style={[styles.statBox, isDark && styles.statBoxDark]}>
+              <Ionicons name="cloud-done" size={20} color="#0284C7" />
+              <Text style={[styles.statNumber, isDark && styles.textLight]}>
+                {offlineReadyCount}
+              </Text>
+              <Text style={[styles.statLabel, isDark && styles.textMutedDark]}>
+                {language === 'ar' ? 'أوفلاين' : language === 'am' ? 'ከመስመር ውጭ' : 'Offline'}
               </Text>
             </View>
 
             <View style={[styles.statBox, isDark && styles.statBoxDark]}>
               <Ionicons name="trophy" size={20} color="#F59E0B" />
               <Text style={[styles.statNumber, isDark && styles.textLight]}>
-                {unlockedAchievementIds.size} / {achievementsList.length}
+                {unlockedAchievementIds.size}/{achievementsList.length}
               </Text>
               <Text style={[styles.statLabel, isDark && styles.textMutedDark]}>
-                {language === 'ar' ? 'إنجازات' : 'ሜዳሊያዎች'}
+                {language === 'ar' ? 'إنجازات' : 'ሜዳሊያ'}
               </Text>
             </View>
           </View>
 
-          {/* Tab Selector: Achievements vs Series Progress */}
-          <View style={[styles.segmentedTabBar, isDark && styles.segmentedTabBarDark]}>
+          {/* Real Last 7 Days Study Activity Chart */}
+          <View style={[styles.goalCard, isDark && styles.goalCardDark]}>
+            <View style={[styles.goalHeaderRow, isRTL && styles.rtlRow]}>
+              <Text style={[styles.goalTitle, isDark && styles.textLight]}>
+                {language === 'ar' ? 'نشاط آخر ٧ أيام' : language === 'am' ? 'የሳምንቱ የጥናት እንቅስቃሴ (7 ቀናት)' : 'Last 7 Days Study Activity'}
+              </Text>
+              <Text style={styles.weekTotalBadge}>
+                {totalWeekMinutes} {language === 'ar' ? 'دقيقة' : language === 'am' ? 'ደቂቃ' : 'min'}
+              </Text>
+            </View>
+
+            <View style={[styles.weekBarsRow, isRTL && styles.rtlRow]}>
+              {last7Days.map((day) => {
+                const heightPct = day.minutes > 0 ? Math.max(12, Math.round((day.minutes / maxWeekMinutes) * 100)) : 5;
+                return (
+                  <View key={day.key} style={styles.weekBarCol}>
+                    <Text style={[styles.weekBarMin, isDark && styles.textMutedDark]}>
+                      {day.minutes > 0 ? `${day.minutes}m` : ''}
+                    </Text>
+                    <View style={[styles.weekBarTrack, isDark && styles.weekBarTrackDark]}>
+                      <View
+                        style={[
+                          styles.weekBarFill,
+                          {
+                            height: `${heightPct}%`,
+                            backgroundColor: day.minutes > 0 ? (day.isToday ? '#0D9488' : '#14B8A6') : (isDark ? '#334155' : '#E2E8F0'),
+                          },
+                        ]}
+                      />
+                    </View>
+                    <Text
+                      style={[
+                        styles.weekBarLabel,
+                        isDark && styles.textMutedDark,
+                        day.isToday && { color: '#0D9488', fontWeight: '800' },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {day.label}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* Tab Selector: Achievements | Categories | Series */}
+          <View style={[styles.segmentedTabBar, isDark && styles.segmentedTabBarDark, isRTL && styles.rtlRow]}>
             <TouchableOpacity
               style={[
                 styles.segmentItem,
@@ -309,8 +479,24 @@ export const ProfileModal = ({ visible, onClose }) => {
                   styles.segmentText,
                   activeTab === 'achievements' && styles.segmentTextActive,
                 ]}
+                numberOfLines={1}
               >
-                🏆 {language === 'ar' ? 'الميداليات والإنجازات' : 'የተገኙ ሜዳሊያዎች'}
+                🏆 {language === 'ar' ? 'الإنجازات' : language === 'am' ? 'ሜዳሊያዎች' : 'Badges'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.segmentItem, activeTab === 'categories' && styles.segmentItemActive]}
+              onPress={() => setActiveTab('categories')}
+            >
+              <Text
+                style={[
+                  styles.segmentText,
+                  activeTab === 'categories' && styles.segmentTextActive,
+                ]}
+                numberOfLines={1}
+              >
+                📊 {language === 'ar' ? 'الأقسام' : language === 'am' ? 'ምድቦች' : 'Subjects'}
               </Text>
             </TouchableOpacity>
 
@@ -323,17 +509,19 @@ export const ProfileModal = ({ visible, onClose }) => {
                   styles.segmentText,
                   activeTab === 'series' && styles.segmentTextActive,
                 ]}
+                numberOfLines={1}
               >
-                📚 {language === 'ar' ? 'تقدم السلاسل' : 'የኪታቦች ሂደት'}
+                📚 {language === 'ar' ? 'السلاسل' : language === 'am' ? 'ኪታቦች' : 'Series'}
               </Text>
             </TouchableOpacity>
           </View>
 
-          {/* Section A: Achievements Gallery */}
+          {/* Section A: Achievements Gallery with Live Progress Bars */}
           {activeTab === 'achievements' && (
             <View style={styles.achievementsGrid}>
               {achievementsList.map((ach) => {
                 const isUnlocked = unlockedAchievementIds.has(ach.id);
+                const prog = getAchievementProgress(ach);
                 const title =
                   language === 'ar' ? ach.title_ar : language === 'am' ? ach.title_am : ach.title_en;
                 const desc =
@@ -382,6 +570,23 @@ export const ProfileModal = ({ visible, onClose }) => {
                         {desc}
                       </Text>
 
+                      <View style={styles.achBarRow}>
+                        <View style={styles.achBarBg}>
+                          <View
+                            style={[
+                              styles.achBarFill,
+                              {
+                                width: `${prog.percent}%`,
+                                backgroundColor: isUnlocked ? '#10B981' : '#0D9488',
+                              },
+                            ]}
+                          />
+                        </View>
+                        <Text style={styles.achRatioText}>
+                          {prog.current}/{prog.target}
+                        </Text>
+                      </View>
+
                       {isUnlocked ? (
                         <View style={styles.unlockedTag}>
                           <Ionicons name="checkmark-circle" size={13} color="#10B981" />
@@ -391,9 +596,9 @@ export const ProfileModal = ({ visible, onClose }) => {
                         </View>
                       ) : (
                         <View style={styles.lockedTag}>
-                          <Ionicons name="lock-closed" size={11} color="#94A3B8" />
+                          <Ionicons name="hourglass-outline" size={11} color="#94A3B8" />
                           <Text style={styles.lockedTagText}>
-                            {language === 'ar' ? 'قيد الإنجاز' : 'በሂደት ላይ'}
+                            {prog.percent}% • {language === 'ar' ? 'قيد الإنجاز' : language === 'am' ? 'በሂደት ላይ' : 'In Progress'}
                           </Text>
                         </View>
                       )}
@@ -404,7 +609,52 @@ export const ProfileModal = ({ visible, onClose }) => {
             </View>
           )}
 
-          {/* Section B: Series Progress Tracker */}
+          {/* Section B: Subject Category Progress Breakdown (Tappable) */}
+          {activeTab === 'categories' && (
+            <View style={styles.seriesProgressList}>
+              {(categories || []).map((cat) => {
+                const prog = getCategoryProgress(cat.id);
+                const cTitle =
+                  language === 'ar' ? cat.name_ar : language === 'am' ? cat.name_am : cat.name_en;
+                return (
+                  <TouchableOpacity
+                    key={cat.id}
+                    style={[styles.seriesProgCard, isDark && styles.seriesProgCardDark]}
+                    activeOpacity={0.8}
+                    onPress={() => {
+                      onClose();
+                      navigateToCategory(cat.id);
+                    }}
+                  >
+                    <View style={[styles.seriesProgHeader, isRTL && styles.rtlRow]}>
+                      <View style={[styles.catDotIcon, { backgroundColor: `${cat.color || '#0D9488'}18` }]}>
+                        <Ionicons name={cat.icon || 'book'} size={18} color={cat.color || '#0D9488'} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.seriesProgTitle, isDark && styles.textLight]} numberOfLines={1}>
+                          {cTitle}
+                        </Text>
+                        <Text style={[styles.seriesProgCount, isDark && styles.textMutedDark]}>
+                          {prog.completed} / {prog.total} {language === 'ar' ? 'دروس' : language === 'am' ? 'ደርሶች' : 'lessons'}
+                        </Text>
+                      </View>
+                      <Text style={styles.seriesProgPercent}>{prog.percent}%</Text>
+                    </View>
+                    <View style={styles.seriesProgBarBg}>
+                      <View
+                        style={[
+                          styles.seriesProgBarFill,
+                          { width: `${prog.percent}%`, backgroundColor: cat.color || '#0D9488' },
+                        ]}
+                      />
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+
+          {/* Section C: Series Progress Tracker (Tappable to resume studying) */}
           {activeTab === 'series' && (
             <View style={styles.seriesProgressList}>
               {[...series]
@@ -415,9 +665,14 @@ export const ProfileModal = ({ visible, onClose }) => {
                     language === 'ar' ? s.title_ar : language === 'am' ? s.title_am : s.title_en;
 
                   return (
-                    <View
+                    <TouchableOpacity
                       key={s.id}
                       style={[styles.seriesProgCard, isDark && styles.seriesProgCardDark]}
+                      activeOpacity={0.8}
+                      onPress={() => {
+                        onClose();
+                        navigateToSeries(s.id);
+                      }}
                     >
                       <View style={[styles.seriesProgHeader, isRTL && styles.rtlRow]}>
                         <View style={{ flex: 1 }}>
@@ -451,7 +706,7 @@ export const ProfileModal = ({ visible, onClose }) => {
                           </View>
                         )}
                       </View>
-                    </View>
+                    </TouchableOpacity>
                   );
                 })}
             </View>
@@ -1244,5 +1499,131 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: '#FFFFFF',
+  },
+  authBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 6,
+  },
+  signupCtaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#F0FDFA',
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    marginTop: 4,
+  },
+  signupCtaBtnDark: {
+    backgroundColor: '#134E4A',
+    borderColor: '#0F766E',
+  },
+  signupCtaText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0D9488',
+  },
+  switchAccountBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#CCFBF1',
+  },
+  switchAccountBtnDark: {
+    backgroundColor: '#134E4A',
+    borderColor: '#0F766E',
+  },
+  switchAccountText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0D9488',
+  },
+  weekTotalBadge: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0D9488',
+  },
+  weekBarsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 6,
+    height: 105,
+    paddingTop: 6,
+  },
+  weekBarCol: {
+    flex: 1,
+    alignItems: 'center',
+    height: '100%',
+    justifyContent: 'flex-end',
+  },
+  weekBarMin: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#64748B',
+    marginBottom: 4,
+    minHeight: 12,
+  },
+  weekBarTrack: {
+    width: '72%',
+    height: 58,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 6,
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
+  weekBarTrackDark: {
+    backgroundColor: '#0F172A',
+  },
+  weekBarFill: {
+    width: '100%',
+    borderRadius: 6,
+  },
+  weekBarLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: 5,
+  },
+  achBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
+    marginBottom: 4,
+  },
+  achBarBg: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  achBarFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  achRatioText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  catDotIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
   },
 });

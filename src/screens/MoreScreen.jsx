@@ -32,6 +32,8 @@ export const MoreScreen = ({ onOpenProfile }) => {
     user,
     listeningStats,
     unlockedAchievementIds,
+    setIsAuthModalVisible,
+    setAuthModalMode,
   } = useApp();
 
   const isDark = theme === 'dark';
@@ -83,31 +85,72 @@ export const MoreScreen = ({ onOpenProfile }) => {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      {/* Profile & Achievements Quick Tile */}
+      {/* Profile, Account & Achievements Quick Tile */}
       {onOpenProfile && (
-        <TouchableOpacity
-          style={[styles.profileBanner, isDark && styles.cardDark, isRTL && styles.rtlRow]}
-          onPress={onOpenProfile}
-          activeOpacity={0.8}
-        >
-          <View style={styles.profileAvatarMini}>
-            <Ionicons name="person" size={24} color="#0D9488" />
-          </View>
-          <View style={[styles.profileBannerInfo, isRTL && { alignItems: 'flex-end' }]}>
-            <Text style={[styles.profileBannerName, isDark && styles.textLight]}>{user.name}</Text>
-            <Text style={styles.profileBannerStats}>
-              🔥 {listeningStats.streakDays}{' '}
-              {language === 'ar' ? 'أيام متتالية' : language === 'am' ? 'ቀን ተከታታይ' : 'day streak'} • 🏆{' '}
-              {unlockedAchievementIds.size}{' '}
-              {language === 'ar' ? 'إنجازات' : language === 'am' ? 'ሜዳሊያዎች' : 'badges'}
-            </Text>
-          </View>
-          <Ionicons
-            name={isRTL ? 'chevron-back' : 'chevron-forward'}
-            size={20}
-            color={isDark ? '#64748B' : '#94A3B8'}
-          />
-        </TouchableOpacity>
+        <View style={[styles.profileBannerWrap, isDark && styles.cardDark]}>
+          <TouchableOpacity
+            style={[styles.profileBannerInner, isRTL && styles.rtlRow]}
+            onPress={onOpenProfile}
+            activeOpacity={0.8}
+          >
+            <View style={styles.profileAvatarMini}>
+              <Ionicons name="person" size={24} color="#0D9488" />
+            </View>
+            <View style={[styles.profileBannerInfo, isRTL && { alignItems: 'flex-end' }]}>
+              <Text style={[styles.profileBannerName, isDark && styles.textLight]}>{user.name}</Text>
+              <Text style={[styles.profileAccountSub, isDark && styles.textMutedDark]} numberOfLines={1}>
+                {user.isLoggedIn && user.email
+                  ? user.email
+                  : language === 'ar'
+                    ? 'ضيف • قم بتسجيل الدخول أو إنشاء حساب'
+                    : language === 'am'
+                      ? 'እንግዳ • ለመመዝገብ ወይም ለመግባት ይንኩ'
+                      : 'Guest • Sign In or Create Offline Account'}
+              </Text>
+              <Text style={styles.profileBannerStats}>
+                🔥 {listeningStats.streakDays}{' '}
+                {language === 'ar' ? 'أيام متتالية' : language === 'am' ? 'ቀን ተከታታይ' : 'day streak'} • 🏆{' '}
+                {unlockedAchievementIds.size}{' '}
+                {language === 'ar' ? 'إنجازات' : language === 'am' ? 'ሜዳሊያዎች' : 'badges'}
+              </Text>
+            </View>
+            <Ionicons
+              name={isRTL ? 'chevron-back' : 'chevron-forward'}
+              size={20}
+              color={isDark ? '#64748B' : '#94A3B8'}
+            />
+          </TouchableOpacity>
+
+          {!user.isLoggedIn && (
+            <View style={[styles.moreAuthRow, isDark && styles.borderDark, isRTL && styles.rtlRow]}>
+              <TouchableOpacity
+                style={styles.moreSignInBtn}
+                onPress={() => {
+                  setAuthModalMode('login');
+                  setIsAuthModalVisible(true);
+                }}
+              >
+                <Ionicons name="log-in-outline" size={15} color="#FFFFFF" />
+                <Text style={styles.moreSignInText}>
+                  {language === 'ar' ? 'تسجيل الدخول' : language === 'am' ? 'ግባ (Sign In)' : 'Sign In'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.moreSignUpBtn, isDark && styles.moreSignUpBtnDark]}
+                onPress={() => {
+                  setAuthModalMode('signup');
+                  setIsAuthModalVisible(true);
+                }}
+              >
+                <Ionicons name="person-add-outline" size={15} color="#0D9488" />
+                <Text style={styles.moreSignUpText}>
+                  {language === 'ar' ? 'حساب جديد' : language === 'am' ? 'ተመዝገብ (Sign Up)' : 'Sign Up'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
       )}
 
       {/* Official Telegram Channel Card */}
@@ -642,6 +685,68 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E2E8F0',
     gap: 12,
+  },
+  profileBannerWrap: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  profileBannerInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  profileAccountSub: {
+    fontSize: 11,
+    color: '#64748B',
+    marginBottom: 3,
+  },
+  moreAuthRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  moreSignInBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#0D9488',
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  moreSignInText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  moreSignUpBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#F0FDFA',
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+  },
+  moreSignUpBtnDark: {
+    backgroundColor: '#134E4A',
+    borderColor: '#0F766E',
+  },
+  moreSignUpText: {
+    color: '#0D9488',
+    fontSize: 12,
+    fontWeight: '700',
   },
   profileAvatarMini: {
     width: 44,
