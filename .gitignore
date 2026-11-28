@@ -49,3 +49,4 @@ live_and_candidates.txt
 *.apk
 cloud_media_export/
 __pycache__/
+.venv/

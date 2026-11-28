@@ -104,30 +104,105 @@ def update_media_config(cdn_url="", proxy_url=""):
 
 def upload_to_huggingface(export_dir, hf_repo, token):
     try:
-        from huggingface_hub import HfApi
+        from huggingface_hub import CommitOperationAdd, HfApi
     except ImportError:
-        print("Install huggingface_hub first: pip install huggingface_hub")
+        print("Install huggingface_hub first in .venv: .venv\\Scripts\\pip.exe install huggingface_hub")
+        raise SystemExit(1)
+
+    if not token:
+        print("Missing Hugging Face write token. Pass --token hf_xxx or set HF_TOKEN env var.")
         raise SystemExit(1)
 
     api = HfApi(token=token)
+    if not hf_repo:
+        who = api.whoami()
+        username = who.get("name") or who.get("orgs", [{}])[0].get("name")
+        if not username:
+            raise RuntimeError("Could not determine Hugging Face username from token.")
+        hf_repo = f"{username}/sehletmo-media"
+    elif "/" not in hf_repo:
+        who = api.whoami()
+        username = who.get("name")
+        hf_repo = f"{username}/{hf_repo}"
+
     api.create_repo(repo_id=hf_repo, repo_type="dataset", private=False, exist_ok=True)
-    print(f"Uploading {export_dir} to public Hugging Face Dataset: {hf_repo} ...")
-    api.upload_large_folder(
-        folder_path=export_dir,
-        repo_id=hf_repo,
-        repo_type="dataset",
-    )
     cdn_url = f"https://huggingface.co/datasets/{hf_repo}/resolve/main"
     update_media_config(cdn_url=cdn_url)
-    print(f"SUCCESS! Public 24/7 CDN URL: {cdn_url}")
+
+    try:
+        existing_files = set(api.list_repo_files(repo_id=hf_repo, repo_type="dataset"))
+    except Exception:
+        existing_files = set()
+
+    # Upload pdfs/ and tafsir/ first so essential books & Tafsir go live fastest, then audio/
+    ordered_dirs = ["pdfs", "tafsir", "audio"]
+    pending = []
+    for sub in ordered_dirs:
+        sub_path = os.path.join(export_dir, sub)
+        if not os.path.isdir(sub_path):
+            continue
+        for fname in sorted(os.listdir(sub_path)):
+            fpath = os.path.join(sub_path, fname)
+            if not os.path.isfile(fpath):
+                continue
+            repo_rel = f"{sub}/{fname}"
+            if repo_rel not in existing_files:
+                pending.append((fpath, repo_rel, os.path.getsize(fpath)))
+
+    print(f"Target dataset: {hf_repo} | already remote: {len(existing_files)} | remaining: {len(pending)}")
+    if not pending:
+        print(f"All files already uploaded! Public CDN URL: {cdn_url}")
+        return
+
+    batch = []
+    batch_bytes = 0
+    batch_num = 0
+    max_batch_files = 35
+    max_batch_bytes = 250 * 1024 * 1024
+
+    def flush_batch():
+        nonlocal batch, batch_bytes, batch_num
+        if not batch:
+            return
+        batch_num += 1
+        ops = [
+            CommitOperationAdd(path_in_repo=rel, path_or_fileobj=fp)
+            for fp, rel, _ in batch
+        ]
+        print(f"Uploading batch #{batch_num} ({len(ops)} files, {batch_bytes/1024/1024:.1f} MB)...", flush=True)
+        for attempt in range(1, 4):
+            try:
+                api.create_commit(
+                    repo_id=hf_repo,
+                    repo_type="dataset",
+                    operations=ops,
+                    commit_message=f"Upload SeHletmo media batch #{batch_num} ({len(ops)} files)",
+                )
+                break
+            except Exception as exc:
+                if attempt >= 3:
+                    raise
+                print(f"Batch #{batch_num} attempt {attempt} failed ({exc}); retrying...", flush=True)
+        batch = []
+        batch_bytes = 0
+
+    for fp, rel, sz in pending:
+        if batch and (len(batch) >= max_batch_files or batch_bytes + sz > max_batch_bytes):
+            flush_batch()
+        batch.append((fp, rel, sz))
+        batch_bytes += sz
+    flush_batch()
+
+    print(f"SUCCESS! All {len(pending)} remaining files uploaded. Public 24/7 CDN URL: {cdn_url}")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Prepare and publish SeHletmo cloud media")
     parser.add_argument("--manifest-only", action="store_true", help="Write src/data/mediaFilesMap.json only")
     parser.add_argument("--export-dir", default="./cloud_media_export", help="Destination export directory")
-    parser.add_argument("--hf-repo", default="", help="Hugging Face dataset repo ID (user/dataset)")
+    parser.add_argument("--hf-repo", default="", help="Hugging Face dataset repo ID (defaults to <username>/sehletmo-media)")
     parser.add_argument("--token", default="", help="Hugging Face write access token")
+    parser.add_argument("--upload-hf", action="store_true", help="Upload exported files to Hugging Face Dataset")
     parser.add_argument("--set-cdn-url", default="", help="Write public cdnBaseUrl into media_config.json")
     args = parser.parse_args()
 
@@ -137,12 +212,13 @@ def main():
     if args.set_cdn_url:
         update_media_config(cdn_url=args.set_cdn_url)
 
-    if args.manifest_only or (args.set_cdn_url and not args.hf_repo):
+    if args.manifest_only or (args.set_cdn_url and not args.hf_repo and not args.upload_hf):
         return
 
-    if args.hf_repo:
+    token = args.token or os.environ.get("HF_TOKEN", "")
+    if args.hf_repo or args.upload_hf:
         export_media(sources, args.export_dir)
-        upload_to_huggingface(args.export_dir, args.hf_repo, args.token or os.environ.get("HF_TOKEN", ""))
+        upload_to_huggingface(args.export_dir, args.hf_repo, token)
     elif "--export-dir" in os.sys.argv:
         export_media(sources, args.export_dir)
 
