@@ -1,11 +1,12 @@
 import React, { createContext, useContext, useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import { TRANSLATIONS } from '../data/translations';
 import { INITIAL_ACHIEVEMENTS, STUDENT_RANKS, getStudentRank } from '../data/achievementsData';
 import { checkTelegramChannelUpdates } from '../services/telegramSyncService';
 import {
   setCustomProxyOrigin as applyCustomProxyOrigin,
   probeReachableProxyOrigin,
+  refreshRemoteMediaConfig,
 } from '../config/streamConfig';
 import {
   getInstalledAppVersion,
@@ -393,13 +394,23 @@ export const AppProvider = ({ children }) => {
         setIsOffline(!status.proxyReachable && !status.internetReachable);
         if (!silent) {
           if (!status.proxyReachable) {
+            const tgLink =
+              targetItem.telegram_url ||
+              (targetItem.telegram_msg_id
+                ? `https://t.me/abdulham/${targetItem.telegram_msg_id}`
+                : 'https://t.me/abdulham');
             Alert.alert(
-              language === 'am' ? 'የሰርቨር ግንኙነት የለም' : 'Media Server Unreachable',
-              `${
-                language === 'am'
-                  ? `የድምፅ ሰርቨሩን (${status.activeOrigin}) ማግኘት አልተቻለም።\n\nእባክዎ ስልክዎ እና ኮምፒውተሩ በተመሳሳይ Wi-Fi ወይም Hotspot ላይ መሆናቸውን ያረጋግጡ፣ ወይም More -> Sync & Setup -> Audio & PDF Server URL ውስጥ አድራሻውን ያስተካክሉ።`
-                  : `Could not reach media server (${status.activeOrigin}).\n\nConnect your phone to the same Wi-Fi/Hotspot as the PC running local_stream_proxy.py, or update the Server URL in More -> Sync & Setup.`
-              }`
+              language === 'am' ? 'ቀጥታ ሰርቨሩ አልተገኘም' : 'Audio Server Offline',
+              language === 'am'
+                ? 'የድምፅ ሰርቨሩ አሁን ዝግ ስለሆነ በቀጥታ ማውረድ አልተቻለም።\n\nይህንን ደርስ ከሸይኽ ዐብዱልሐሚድ ቴሌግራም ቻናል (@abdulham) በቀጥታ መክፈት ይችላሉ፣ ወይም More -> Sync & Setup ውስጥ የሰርቨር አድራሻ ያስገቡ።'
+                : 'The audio download server is currently offline or unreachable from your network.\n\nYou can still open and listen to this lesson directly on @abdulham Telegram, or update Server URL in More -> Sync & Setup.',
+              [
+                { text: language === 'am' ? 'ዝጋ' : 'Close', style: 'cancel' },
+                {
+                  text: language === 'am' ? 'Telegram ላይ ክፈት' : 'Open in Telegram',
+                  onPress: () => Linking.openURL(tgLink).catch(() => { }),
+                },
+              ]
             );
           } else {
             Alert.alert(
@@ -512,12 +523,31 @@ export const AppProvider = ({ children }) => {
       console.warn('PDF offline download failed:', err);
       const status = await checkProxyConnectivity();
       setIsOffline(!status.proxyReachable && !status.internetReachable);
-      Alert.alert(
-        !status.proxyReachable ? 'PDF Server Unreachable' : 'PDF Download Failed',
-        !status.proxyReachable
-          ? `Could not reach media server (${status.activeOrigin}). Connect to the same Wi-Fi/Hotspot as the PC or check Server URL in More -> Sync & Setup.`
-          : err?.message || 'Could not download this PDF right now.'
-      );
+      if (!status.proxyReachable) {
+        const tgLink =
+          pdfItem?.telegram_url ||
+          (pdfItem?.telegram_msg_id
+            ? `https://t.me/abdulham/${pdfItem.telegram_msg_id}`
+            : 'https://t.me/abdulham');
+        Alert.alert(
+          language === 'am' ? 'ቀጥታ PDF ማውረድ አልተቻለም' : 'PDF Server Offline',
+          language === 'am'
+            ? 'የPDF ሰርቨሩ አሁን ዝግ ስለሆነ በቀጥታ ማውረድ አልተቻለም።\n\nይህንን ኪታብ ከቴሌግራም ቻናል (@abdulham) በቀጥታ መክፈት ይችላሉ።'
+            : 'The PDF download server is currently offline or unreachable from your network.\n\nYou can still open and download this book directly from @abdulham on Telegram.',
+          [
+            { text: language === 'am' ? 'ዝጋ' : 'Close', style: 'cancel' },
+            {
+              text: language === 'am' ? 'Telegram ላይ ክፈት' : 'Open in Telegram',
+              onPress: () => Linking.openURL(tgLink).catch(() => { }),
+            },
+          ]
+        );
+      } else {
+        Alert.alert(
+          'PDF Download Failed',
+          err?.message || 'Could not download this PDF right now.'
+        );
+      }
       return false;
     } finally {
       setDownloadingPdfUrls((prev) => {
@@ -526,7 +556,7 @@ export const AppProvider = ({ children }) => {
         return next;
       });
     }
-  }, []);
+  }, [language]);
 
   const removeOfflinePdf = useCallback((pdfUrl, title = '') => {
     deleteOfflinePdfFile(pdfUrl, title);
@@ -1195,12 +1225,15 @@ export const AppProvider = ({ children }) => {
     [appVersionInfo.repo, installPendingAppUpdate, language]
   );
 
-  // Immediate multi-host proxy discovery, offline check & auto-sync on startup
+  // Immediate multi-host proxy + cloud CDN discovery, offline check & auto-sync on startup
   const startupSyncDoneRef = React.useRef(false);
   useEffect(() => {
     if (startupSyncDoneRef.current) return;
     startupSyncDoneRef.current = true;
-    probeReachableProxyOrigin(2200).finally(() => {
+    Promise.allSettled([
+      refreshRemoteMediaConfig(4000),
+      probeReachableProxyOrigin(2200),
+    ]).finally(() => {
       refreshNetworkStatus();
     });
     const timer = setTimeout(() => {

@@ -47,3 +47,5 @@ gaps_audit.txt
 kitab_audit.txt
 live_and_candidates.txt
 *.apk
+cloud_media_export/
+__pycache__/

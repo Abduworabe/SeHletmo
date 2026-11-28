@@ -1,0 +1,5 @@
+{
+  "cdnBaseUrl": "",
+  "proxyBaseUrl": "",
+  "notes": "Set cdnBaseUrl to a public base URL (e.g. https://huggingface.co/datasets/<user>/sehletmo-media/resolve/main or https://archive.org/download/<item>) and make the repo public so all APK installs automatically stream & download 24/7 even when the local PC is turned off."
+}

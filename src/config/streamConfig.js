@@ -7,10 +7,15 @@
  */
 
 import { NativeModules, Platform } from 'react-native';
+import appConfig from '../../app.json';
+import mediaConfig from '../../media_config.json';
+import mediaFilesMap from '../data/mediaFilesMap.json';
 
 const FALLBACK_LAN_HOST = '10.144.58.157';
 const HOTSPOT_HOST = '192.168.137.1';
 const PROXY_PORT = 8000;
+const GITHUB_REPO = appConfig?.expo?.extra?.githubRepo || 'Abduworabe/SeHletmo';
+const REMOTE_MEDIA_CONFIG_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/media_config.json`;
 
 export const DEFAULT_PROXY_PRESETS = [
   { id: 'hotspot', label: 'Hotspot (192.168.137.1)', origin: `http://${HOTSPOT_HOST}:${PROXY_PORT}` },
@@ -19,6 +24,8 @@ export const DEFAULT_PROXY_PRESETS = [
 
 let customProxyOrigin = '';
 let resolvedProxyOrigin = '';
+let remoteCdnBaseUrl = '';
+let remoteProxyBaseUrl = '';
 
 export function normalizeProxyOrigin(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return '';
@@ -29,6 +36,57 @@ export function normalizeProxyOrigin(rawUrl) {
   }
   trimmed = trimmed.replace(/\/stream\/?$/i, '').replace(/\/+$/, '');
   return trimmed;
+}
+
+remoteCdnBaseUrl = normalizeProxyOrigin(mediaConfig?.cdnBaseUrl || '');
+remoteProxyBaseUrl = normalizeProxyOrigin(mediaConfig?.proxyBaseUrl || '');
+
+export function getCloudCdnBaseUrl() {
+  return remoteCdnBaseUrl;
+}
+
+export function isStaticCdnUrl(origin) {
+  if (!origin) return false;
+  return /huggingface\.co\/datasets|archive\.org\/download|\.r2\.dev/i.test(origin);
+}
+
+export function getCloudMediaUrl(msgId, overrideCdn = null) {
+  if (!msgId) return '';
+  const base = normalizeProxyOrigin(overrideCdn) || remoteCdnBaseUrl;
+  if (!base) return '';
+  const relPath = mediaFilesMap?.[String(msgId)];
+  if (!relPath) return '';
+  return `${base}/${relPath}`;
+}
+
+/**
+ * Fetches optional live cloud CDN configuration from GitHub main/media_config.json
+ * so installed APKs automatically discover uploaded cloud audio/PDF mirrors.
+ */
+export async function refreshRemoteMediaConfig(timeoutMs = 4000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${REMOTE_MEDIA_CONFIG_URL}?t=${Date.now()}`, {
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.cdnBaseUrl) {
+      remoteCdnBaseUrl = normalizeProxyOrigin(data.cdnBaseUrl);
+    }
+    if (data?.proxyBaseUrl) {
+      remoteProxyBaseUrl = normalizeProxyOrigin(data.proxyBaseUrl);
+    }
+    return {
+      cdnBaseUrl: remoteCdnBaseUrl,
+      proxyBaseUrl: remoteProxyBaseUrl,
+    };
+  } catch {
+    clearTimeout(timer);
+    return null;
+  }
 }
 
 export function setCustomProxyOrigin(rawUrl) {
@@ -85,6 +143,9 @@ export function getProxyOrigin() {
   if (resolvedProxyOrigin) {
     return resolvedProxyOrigin;
   }
+  if (remoteProxyBaseUrl) {
+    return remoteProxyBaseUrl;
+  }
   if (STREAM_CONFIG.ACTIVE_MODE === 'production') {
     return STREAM_CONFIG.PRODUCTION_PROXY_URL.replace(/\/stream\/?$/, '');
   }
@@ -96,8 +157,9 @@ export function getProxyOrigin() {
  */
 export function getCandidateProxyOrigins() {
   const raw = [];
-  if (customProxyOrigin) raw.push(customProxyOrigin);
+  if (customProxyOrigin && !isStaticCdnUrl(customProxyOrigin)) raw.push(customProxyOrigin);
   if (resolvedProxyOrigin) raw.push(resolvedProxyOrigin);
+  if (remoteProxyBaseUrl) raw.push(remoteProxyBaseUrl);
   raw.push(`http://${getDynamicProxyHost()}:${PROXY_PORT}`);
   raw.push(`http://${HOTSPOT_HOST}:${PROXY_PORT}`);
   raw.push(`http://${FALLBACK_LAN_HOST}:${PROXY_PORT}`);
@@ -163,14 +225,31 @@ export async function probeReachableProxyOrigin(timeoutMs = 2200) {
   return null;
 }
 
+export function extractMsgId(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const match = rawUrl.match(/msg_id=(\d+)/i);
+  return match ? match[1] : null;
+}
+
 /**
  * Rewrites hardcoded static local proxy origins (e.g. from generated JSON catalog)
- * to the currently active reachable proxy host/origin.
+ * to the currently active reachable proxy host/origin or 24/7 cloud CDN mirror.
  */
 export function resolveMediaUrl(rawUrl, overrideOrigin = null) {
   if (!rawUrl || typeof rawUrl !== 'string') return '';
   if (rawUrl.startsWith('file://') || rawUrl.startsWith('content://')) {
     return rawUrl;
+  }
+  const msgId = extractMsgId(rawUrl);
+  if (!overrideOrigin) {
+    if (customProxyOrigin && isStaticCdnUrl(customProxyOrigin) && msgId) {
+      const customCloudUrl = getCloudMediaUrl(msgId, customProxyOrigin);
+      if (customCloudUrl) return customCloudUrl;
+    }
+    if (!customProxyOrigin && !resolvedProxyOrigin && remoteCdnBaseUrl && msgId) {
+      const cloudUrl = getCloudMediaUrl(msgId);
+      if (cloudUrl) return cloudUrl;
+    }
   }
   const activeOrigin = normalizeProxyOrigin(overrideOrigin) || getProxyOrigin();
   const localMatch = rawUrl.match(/^https?:\/\/(?:\d{1,3}(?:\.\d{1,3}){3}|localhost|127\.0\.0\.1|10\.0\.2\.2):\d{2,5}(\/.*)$/i);
@@ -188,6 +267,17 @@ export const getLessonAudioUrl = (lesson, overrideOrigin = null) => {
     return resolveMediaUrl(lesson.answer_audio_url, overrideOrigin);
   }
 
+  if (!overrideOrigin) {
+    if (customProxyOrigin && isStaticCdnUrl(customProxyOrigin) && msgId) {
+      const customCloudUrl = getCloudMediaUrl(msgId, customProxyOrigin);
+      if (customCloudUrl) return customCloudUrl;
+    }
+    if (!customProxyOrigin && !resolvedProxyOrigin && remoteCdnBaseUrl && msgId) {
+      const cloudUrl = getCloudMediaUrl(msgId);
+      if (cloudUrl) return cloudUrl;
+    }
+  }
+
   const origin = normalizeProxyOrigin(overrideOrigin) || getProxyOrigin();
   if (STREAM_CONFIG.ACTIVE_MODE === 'local' && msgId) {
     return `${origin}/stream?msg_id=${msgId}`;
@@ -202,9 +292,20 @@ export const getLessonAudioUrl = (lesson, overrideOrigin = null) => {
 
 export const getPdfUrl = (pdfUrlOrItem, fallbackMsgId = null, overrideOrigin = null) => {
   const raw = typeof pdfUrlOrItem === 'string' ? pdfUrlOrItem : (pdfUrlOrItem?.pdf_url || pdfUrlOrItem?.book_pdf_url);
+  const msgId = extractMsgId(raw) || fallbackMsgId || pdfUrlOrItem?.telegram_msg_id || pdfUrlOrItem?.msg_id || null;
+  if (!overrideOrigin) {
+    if (customProxyOrigin && isStaticCdnUrl(customProxyOrigin) && msgId) {
+      const customCloudUrl = getCloudMediaUrl(msgId, customProxyOrigin);
+      if (customCloudUrl) return customCloudUrl;
+    }
+    if (!customProxyOrigin && !resolvedProxyOrigin && remoteCdnBaseUrl && msgId) {
+      const cloudUrl = getCloudMediaUrl(msgId);
+      if (cloudUrl) return cloudUrl;
+    }
+  }
   if (raw) return resolveMediaUrl(raw, overrideOrigin);
   const origin = normalizeProxyOrigin(overrideOrigin) || getProxyOrigin();
-  if (fallbackMsgId) return `${origin}/pdf?msg_id=${fallbackMsgId}`;
+  if (msgId) return `${origin}/pdf?msg_id=${msgId}`;
   return '';
 };
 

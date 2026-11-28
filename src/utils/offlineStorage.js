@@ -2,6 +2,8 @@ import { Platform } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import {
+  getCloudCdnBaseUrl,
+  getCloudMediaUrl,
   getLessonAudioUrl,
   getPdfUrl,
   getProxyOrigin,
@@ -62,7 +64,7 @@ export function getLocalAudioUriIfExists(lesson) {
   return null;
 }
 
-async function downloadWithAutoFailover(buildUrl, destFile, options = {}) {
+async function downloadWithAutoFailover(buildUrl, destFile, options = {}, cloudFallbackMsgId = null) {
   const primaryUrl = buildUrl(null);
   if (!primaryUrl || !primaryUrl.startsWith('http')) {
     throw new Error('No remote server URL configured for this item.');
@@ -74,6 +76,18 @@ async function downloadWithAutoFailover(buildUrl, destFile, options = {}) {
       ...options,
     });
   } catch (primaryErr) {
+    const cloudUrl = cloudFallbackMsgId ? getCloudMediaUrl(cloudFallbackMsgId) : '';
+    if (cloudUrl && cloudUrl !== primaryUrl) {
+      try {
+        return await File.downloadFileAsync(cloudUrl, destFile, {
+          idempotent: true,
+          ...options,
+        });
+      } catch {
+        // continue to local proxy discovery retry
+      }
+    }
+
     const discoveredOrigin = await probeReachableProxyOrigin(2500);
     if (discoveredOrigin) {
       const retryUrl = buildUrl(discoveredOrigin);
@@ -98,6 +112,7 @@ export async function downloadLessonAudioToDisk(lesson, onProgress) {
   const dir = getAudioDirectory();
   ensureDirectory(dir);
   const destFile = getOfflineAudioFile(lesson);
+  const msgId = lesson.telegram_msg_id || (lesson.id ? String(lesson.id).replace(/^(les_|fat_)/, '') : null);
 
   let lastReportedPct = 0;
   const resultFile = await downloadWithAutoFailover(
@@ -117,7 +132,8 @@ export async function downloadLessonAudioToDisk(lesson, onProgress) {
           onProgress(pct);
         }
       },
-    }
+    },
+    msgId
   );
 
   if (!resultFile.exists || resultFile.size <= 1024) {
@@ -244,9 +260,13 @@ export async function downloadPdfToOfflineStorage(pdfUrl, fallbackTitle = 'Kitab
     return targetFile;
   }
 
+  const msgMatch = String(pdfUrl || '').match(/msg_id=(\d+)/i);
+  const msgId = msgMatch ? msgMatch[1] : null;
   const downloaded = await downloadWithAutoFailover(
     (overrideOrigin) => getPdfUrl(pdfUrl, null, overrideOrigin),
-    targetFile
+    targetFile,
+    {},
+    msgId
   );
   if (!downloaded.exists || downloaded.size <= 1024) {
     try {
@@ -337,7 +357,7 @@ export async function savePersistedAppState(stateObj) {
   }
 }
 
-// --- Lightweight Network / Proxy Reachability Check ---
+// --- Lightweight Network / Proxy / Cloud CDN Reachability Check ---
 
 export async function checkProxyConnectivity() {
   const discovered = await probeReachableProxyOrigin(2200);
@@ -347,6 +367,28 @@ export async function checkProxyConnectivity() {
       internetReachable: true,
       activeOrigin: discovered,
     };
+  }
+
+  const cdnBase = getCloudCdnBaseUrl();
+  if (cdnBase) {
+    const cdnController = new AbortController();
+    const cdnTimeout = setTimeout(() => cdnController.abort(), 3000);
+    try {
+      const cdnRes = await fetch(`${cdnBase}/pdfs/91001.pdf`, {
+        method: 'HEAD',
+        signal: cdnController.signal,
+      });
+      clearTimeout(cdnTimeout);
+      if (cdnRes.ok || cdnRes.status === 206) {
+        return {
+          proxyReachable: true,
+          internetReachable: true,
+          activeOrigin: cdnBase,
+        };
+      }
+    } catch {
+      clearTimeout(cdnTimeout);
+    }
   }
 
   // Check general public internet separately so UI can report if only PC proxy is unreachable
