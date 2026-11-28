@@ -1,8 +1,9 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { AppLogo } from './AppLogo';
+import { useResponsiveLayout } from '../utils/responsive';
 
 export const Header = ({ onOpenProfile }) => {
   const {
@@ -16,6 +17,8 @@ export const Header = ({ onOpenProfile }) => {
     refreshNetworkStatus,
   } = useApp();
   const isDark = theme === 'dark';
+  const { width, isSmallPhone, isTablet, horizontalPadding } = useResponsiveLayout(960);
+  const compactOfflinePill = width < 395;
 
   // Dynamic Hijri + Gregorian date display
   const hijriString = React.useMemo(() => {
@@ -56,96 +59,148 @@ export const Header = ({ onOpenProfile }) => {
   };
 
   return (
-    <View style={[styles.headerContainer, isDark && styles.headerDark, isRTL && styles.rtlRow]}>
-      {/* Brand & Scholar identity with App Logo */}
-      <View style={[styles.leftSection, isRTL && styles.rtlRow]}>
-        <TouchableOpacity
-          style={styles.logoBtn}
-          onPress={onOpenProfile}
-          activeOpacity={0.8}
-        >
-          <AppLogo size={36} showText={false} />
-        </TouchableOpacity>
-
-        <View style={[styles.titleColumn, isRTL && { alignItems: 'flex-end' }]}>
-          <Text style={[styles.appTitle, isDark && styles.textLight]} numberOfLines={1}>
-            {language === 'ar' ? 'الشيخ عبد الحميد اللتمي' : 'ሸይኽ ዐብዱልሐሚድ አል–ለተሚይ'}
-          </Text>
-          <Text style={[styles.hijriText, isDark && styles.textMutedDark]}>{hijriString}</Text>
-        </View>
-      </View>
-
-      {/* Action Controls: Offline Indicator, Streak, Profile, Language, Theme */}
-      <View style={[styles.rightSection, isRTL && styles.rtlRow]}>
-        {isOffline && (
+    <View style={[styles.headerOuter, isDark && styles.headerDark]}>
+      <View
+        style={[
+          styles.headerContainer,
+          isRTL && styles.rtlRow,
+          {
+            maxWidth: isTablet ? 960 : '100%',
+            paddingHorizontal: horizontalPadding,
+            paddingTop: isSmallPhone ? 6 : 8,
+            paddingBottom: isSmallPhone ? 8 : 10,
+            gap: isSmallPhone ? 6 : 10,
+          },
+        ]}
+      >
+        {/* Brand & Scholar identity with App Logo */}
+        <View style={[styles.leftSection, isRTL && styles.rtlRow, { gap: isSmallPhone ? 7 : 10 }]}>
           <TouchableOpacity
-            onPress={refreshNetworkStatus}
-            style={[styles.offlinePill, isDark && styles.offlinePillDark]}
+            style={styles.logoBtn}
+            onPress={onOpenProfile}
+            activeOpacity={0.8}
+          >
+            <AppLogo size={isSmallPhone ? 32 : isTablet ? 40 : 36} showText={false} />
+          </TouchableOpacity>
+
+          <View style={[styles.titleColumn, isRTL && { alignItems: 'flex-end' }]}>
+            <Text
+              style={[
+                styles.appTitle,
+                isSmallPhone && { fontSize: 12.5 },
+                isTablet && { fontSize: 16 },
+                isDark && styles.textLight,
+              ]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {language === 'ar' ? 'الشيخ عبد الحميد اللتمي' : 'ሸይኽ ዐብዱልሐሚድ አል–ለተሚይ'}
+            </Text>
+            <Text
+              style={[styles.hijriText, isSmallPhone && { fontSize: 9.5 }, isDark && styles.textMutedDark]}
+              numberOfLines={1}
+            >
+              {hijriString}
+            </Text>
+          </View>
+        </View>
+
+        {/* Action Controls: Offline Indicator, Streak, Profile, Language, Theme */}
+        <View style={[styles.rightSection, isRTL && styles.rtlRow, { gap: isSmallPhone ? 4 : 6 }]}>
+          {isOffline && (
+            <TouchableOpacity
+              onPress={refreshNetworkStatus}
+              style={[
+                styles.offlinePill,
+                compactOfflinePill && { paddingHorizontal: 5, paddingVertical: 4 },
+                isDark && styles.offlinePillDark,
+              ]}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="cloud-offline-outline" size={12} color="#D97706" />
+              {!compactOfflinePill && (
+                <Text style={styles.offlinePillText}>
+                  {language === 'ar' ? 'أوفلاين' : language === 'am' ? 'ከመስመር ውጭ' : 'Offline'}
+                </Text>
+              )}
+            </TouchableOpacity>
+          )}
+
+          {/* Streak Pill */}
+          <TouchableOpacity
+            onPress={onOpenProfile}
+            style={[
+              styles.streakPill,
+              isSmallPhone && { paddingHorizontal: 6, paddingVertical: 4 },
+              isDark && styles.streakPillDark,
+            ]}
             activeOpacity={0.7}
           >
-            <Ionicons name="cloud-offline-outline" size={12} color="#D97706" />
-            <Text style={styles.offlinePillText}>
-              {language === 'ar' ? 'أوفلاين' : language === 'am' ? 'ከመስመር ውጭ' : 'Offline'}
+            <Text style={styles.streakFire}>🔥</Text>
+            <Text style={styles.streakCount}>{listeningStats.streakDays}</Text>
+          </TouchableOpacity>
+
+          {/* Profile Avatar Button */}
+          <TouchableOpacity
+            onPress={onOpenProfile}
+            style={[
+              styles.profileAvatarBtn,
+              isSmallPhone && { width: 28, height: 28, borderRadius: 14 },
+              isDark && styles.profileAvatarBtnDark,
+            ]}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="person" size={isSmallPhone ? 13 : 15} color="#0D9488" />
+          </TouchableOpacity>
+
+          {/* Language Switch */}
+          <TouchableOpacity
+            onPress={cycleLanguage}
+            style={[
+              styles.langPill,
+              isSmallPhone && { paddingHorizontal: 6, paddingVertical: 4 },
+              isDark && styles.langPillDark,
+            ]}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="globe-outline" size={13} color={isDark ? '#93C5FD' : '#047857'} />
+            <Text style={[styles.langText, isDark && styles.langTextDark]}>
+              {language === 'am' ? 'አማ' : language === 'ar' ? 'عربي' : 'EN'}
             </Text>
           </TouchableOpacity>
-        )}
 
-        {/* Streak Pill */}
-        <TouchableOpacity
-          onPress={onOpenProfile}
-          style={[styles.streakPill, isDark && styles.streakPillDark]}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.streakFire}>🔥</Text>
-          <Text style={styles.streakCount}>{listeningStats.streakDays}</Text>
-        </TouchableOpacity>
-
-        {/* Profile Avatar Button */}
-        <TouchableOpacity
-          onPress={onOpenProfile}
-          style={[styles.profileAvatarBtn, isDark && styles.profileAvatarBtnDark]}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="person" size={15} color="#0D9488" />
-        </TouchableOpacity>
-
-        {/* Language Switch */}
-        <TouchableOpacity
-          onPress={cycleLanguage}
-          style={[styles.langPill, isDark && styles.langPillDark]}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="globe-outline" size={13} color={isDark ? '#93C5FD' : '#047857'} />
-          <Text style={[styles.langText, isDark && styles.langTextDark]}>
-            {language === 'am' ? 'አማ' : language === 'ar' ? 'عربي' : 'EN'}
-          </Text>
-        </TouchableOpacity>
-
-        {/* Theme Toggle */}
-        <TouchableOpacity
-          onPress={toggleTheme}
-          style={[styles.iconButton, isDark && styles.iconButtonDark]}
-          activeOpacity={0.7}
-        >
-          <Ionicons
-            name={isDark ? 'sunny' : 'moon'}
-            size={16}
-            color={isDark ? '#FBBF24' : '#0F766E'}
-          />
-        </TouchableOpacity>
+          {/* Theme Toggle */}
+          <TouchableOpacity
+            onPress={toggleTheme}
+            style={[
+              styles.iconButton,
+              isSmallPhone && { padding: 5 },
+              isDark && styles.iconButtonDark,
+            ]}
+            activeOpacity={0.7}
+          >
+            <Ionicons
+              name={isDark ? 'sunny' : 'moon'}
+              size={isSmallPhone ? 15 : 16}
+              color={isDark ? '#FBBF24' : '#0F766E'}
+            />
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  headerContainer: {
-    paddingHorizontal: 14,
-    paddingTop: Platform.OS === 'android' ? 10 : 8,
-    paddingBottom: 10,
+  headerOuter: {
+    width: '100%',
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
+  },
+  headerContainer: {
+    width: '100%',
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -157,15 +212,18 @@ const styles = StyleSheet.create({
   leftSection: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
     flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
   },
   logoBtn: {
     padding: 2,
+    flexShrink: 0,
   },
   titleColumn: {
     justifyContent: 'center',
     flex: 1,
+    minWidth: 0,
   },
   appTitle: {
     fontSize: 14,

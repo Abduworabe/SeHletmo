@@ -16,6 +16,7 @@ import { normalizeSearchText, formatDuration } from '../utils/textUtils';
 import { BookReaderModal } from '../components/BookReaderModal';
 import { AppLogo } from '../components/AppLogo';
 import { getBookCover } from '../data/bookCovers';
+import { useResponsiveLayout } from '../utils/responsive';
 
 const EDUCATIONAL_INSIGHTS = [
   {
@@ -100,6 +101,28 @@ export const HomeScreen = ({ onOpenProfile }) => {
 
   const { playLesson, currentLesson, isPlaying } = useAudioPlayer();
   const isDark = theme === 'dark';
+  const {
+    isSmallPhone,
+    isTablet,
+    horizontalPadding,
+    contentWidth,
+    innerWidth,
+    gridGap,
+    gridItemWidth,
+  } = useResponsiveLayout(880);
+
+  const kpiItemStyle = isSmallPhone
+    ? { flexBasis: '47%', flexGrow: 1, minWidth: 110 }
+    : { minWidth: 68 };
+  const categoryCardWidth = Math.max(
+    112,
+    Math.min(165, Math.round(innerWidth * (isTablet ? 0.22 : 0.36)))
+  );
+  const historyCardWidth = Math.max(
+    176,
+    Math.min(250, Math.round(innerWidth * (isTablet ? 0.32 : 0.56)))
+  );
+  const seriesCoverSize = isSmallPhone ? 64 : isTablet ? 92 : 80;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -147,30 +170,30 @@ export const HomeScreen = ({ onOpenProfile }) => {
 
   const filteredSeries = normalizedQuery
     ? (series || []).filter(
-        (s) =>
-          normalizeSearchText(s.title_am).includes(normalizedQuery) ||
-          normalizeSearchText(s.title_ar).includes(normalizedQuery) ||
-          normalizeSearchText(s.title_en).includes(normalizedQuery) ||
-          normalizeSearchText(s.author).includes(normalizedQuery)
-      )
+      (s) =>
+        normalizeSearchText(s.title_am).includes(normalizedQuery) ||
+        normalizeSearchText(s.title_ar).includes(normalizedQuery) ||
+        normalizeSearchText(s.title_en).includes(normalizedQuery) ||
+        normalizeSearchText(s.author).includes(normalizedQuery)
+    )
     : [];
 
   const filteredPdfs = normalizedQuery
     ? (pdfs || []).filter(
-        (p) =>
-          normalizeSearchText(p.title_am).includes(normalizedQuery) ||
-          normalizeSearchText(p.description).includes(normalizedQuery) ||
-          normalizeSearchText(p.filename).includes(normalizedQuery)
-      )
+      (p) =>
+        normalizeSearchText(p.title_am).includes(normalizedQuery) ||
+        normalizeSearchText(p.description).includes(normalizedQuery) ||
+        normalizeSearchText(p.filename).includes(normalizedQuery)
+    )
     : [];
 
   const filteredFatwas = normalizedQuery
     ? (fatwas || []).filter(
-        (f) =>
-          normalizeSearchText(f.question_am).includes(normalizedQuery) ||
-          normalizeSearchText(f.answer_am).includes(normalizedQuery) ||
-          normalizeSearchText(f.categoryName).includes(normalizedQuery)
-      )
+      (f) =>
+        normalizeSearchText(f.question_am).includes(normalizedQuery) ||
+        normalizeSearchText(f.answer_am).includes(normalizedQuery) ||
+        normalizeSearchText(f.categoryName).includes(normalizedQuery)
+    )
     : [];
 
   const displayedLessons = searchQuery
@@ -214,7 +237,15 @@ export const HomeScreen = ({ onOpenProfile }) => {
   return (
     <ScrollView
       style={[styles.container, isDark && styles.containerDark]}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        {
+          paddingHorizontal: horizontalPadding,
+          maxWidth: contentWidth,
+          width: '100%',
+          alignSelf: 'center',
+        },
+      ]}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
@@ -227,86 +258,100 @@ export const HomeScreen = ({ onOpenProfile }) => {
     >
       {/* Welcoming Hero Banner Card */}
       {!searchQuery && (
-        <View style={[styles.welcomeBanner, isDark && styles.welcomeBannerDark]}>
+        <View
+          style={[
+            styles.welcomeBanner,
+            isSmallPhone && { padding: 14, borderRadius: 18 },
+            isTablet && { padding: 22 },
+            isDark && styles.welcomeBannerDark,
+          ]}
+        >
           <View style={[styles.welcomeTopRow, isRTL && styles.rtlRow]}>
             <View style={[styles.welcomeTextCol, isRTL && { alignItems: 'flex-end' }]}>
-              <Text style={styles.salamText}>
+              <Text style={[styles.salamText, isSmallPhone && { fontSize: 10 }]}>
                 {language === 'ar'
                   ? 'السلام عليكم ورحمة الله وبركاته'
                   : language === 'am'
-                  ? 'አሰላሙ ዐለይኩም ወራሕመቱላሂ ወበረካቱሁ'
-                  : 'Assalamu Alaikum wa Rahmatullah'}
+                    ? 'አሰላሙ ዐለይኩም ወራሕመቱላሂ ወበረካቱሁ'
+                    : 'Assalamu Alaikum wa Rahmatullah'}
               </Text>
-              <Text style={styles.welcomeTitle} numberOfLines={2}>
+              <Text
+                style={[
+                  styles.welcomeTitle,
+                  isSmallPhone && { fontSize: 17 },
+                  isTablet && { fontSize: 22 },
+                ]}
+                numberOfLines={2}
+              >
                 {language === 'ar'
                   ? `أهلاً بك، ${user?.name || 'طالب العلم'}`
                   : language === 'am'
-                  ? `እንኳን በደህና መጡ፣ ${user?.name || 'ተማሪ'}`
-                  : `Welcome, ${user?.name || 'Student'}`}
+                    ? `እንኳን በደህና መጡ፣ ${user?.name || 'ተማሪ'}`
+                    : `Welcome, ${user?.name || 'Student'}`}
               </Text>
-              <Text style={styles.welcomeSubtitle} numberOfLines={2}>
+              <Text style={[styles.welcomeSubtitle, isSmallPhone && { fontSize: 11.5 }]} numberOfLines={3}>
                 {language === 'ar'
                   ? 'أكاديمية دروس الشيخ عبد الحميد اللتمي — علم نافع ومنهج سلف'
                   : language === 'am'
-                  ? 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ ትምህርቶች፣ ኪታቦችና ፈታዋዎች'
-                  : 'Authentic Islamic Lectures, Classical Kitab Series & Audio Fatwas'}
+                    ? 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ ትምህርቶች፣ ኪታቦችና ፈታዋዎች'
+                    : 'Authentic Islamic Lectures, Classical Kitab Series & Audio Fatwas'}
               </Text>
             </View>
 
             <TouchableOpacity onPress={onOpenProfile} activeOpacity={0.85}>
-              <AppLogo size={54} showText={false} />
+              <AppLogo size={isSmallPhone ? 44 : isTablet ? 62 : 54} showText={false} />
             </TouchableOpacity>
           </View>
 
           {/* Live Indicative Curriculum Stats Grid inside Welcome Banner */}
-          <View style={[styles.kpiGrid, isRTL && styles.rtlRow]}>
+          <View style={[styles.kpiGrid, { gap: isSmallPhone ? 6 : 8 }, isRTL && styles.rtlRow]}>
             <TouchableOpacity
-              style={styles.kpiItem}
+              style={[styles.kpiItem, kpiItemStyle]}
               onPress={openLibraryCategories}
               activeOpacity={0.8}
             >
-              <Text style={styles.kpiNum}>{safeLessons.length}</Text>
-              <Text style={styles.kpiLabel}>
+              <Text style={[styles.kpiNum, isSmallPhone && { fontSize: 15 }]}>{safeLessons.length}</Text>
+              <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {language === 'ar' ? 'درساً' : language === 'am' ? 'ደርሶች' : 'Lessons'}
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.kpiItem}
+              style={[styles.kpiItem, kpiItemStyle]}
               onPress={openLibrarySeries}
               activeOpacity={0.8}
             >
-              <Text style={styles.kpiNum}>{(series || []).length}</Text>
-              <Text style={styles.kpiLabel}>
+              <Text style={[styles.kpiNum, isSmallPhone && { fontSize: 15 }]}>{(series || []).length}</Text>
+              <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {language === 'ar' ? 'سلاسل' : language === 'am' ? 'ኪታቦች' : 'Series'}
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.kpiItem}
+              style={[styles.kpiItem, kpiItemStyle]}
               onPress={() => setActiveTab('newsFatwa')}
               activeOpacity={0.8}
             >
-              <Text style={styles.kpiNum}>{(fatwas || []).length}</Text>
-              <Text style={styles.kpiLabel}>
+              <Text style={[styles.kpiNum, isSmallPhone && { fontSize: 15 }]}>{(fatwas || []).length}</Text>
+              <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {language === 'ar' ? 'فتوى' : language === 'am' ? 'ፈታዋ' : 'Fatwas'}
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.kpiItem}
+              style={[styles.kpiItem, kpiItemStyle]}
               onPress={openLibraryPdfs}
               activeOpacity={0.8}
             >
-              <Text style={styles.kpiNum}>{(pdfs || []).length}</Text>
-              <Text style={styles.kpiLabel}>PDF</Text>
+              <Text style={[styles.kpiNum, isSmallPhone && { fontSize: 15 }]}>{(pdfs || []).length}</Text>
+              <Text style={styles.kpiLabel} numberOfLines={1}>PDF</Text>
             </TouchableOpacity>
           </View>
 
           {/* Primary Welcome Action Buttons */}
-          <View style={[styles.welcomeCtaRow, isRTL && styles.rtlRow]}>
+          <View style={[styles.welcomeCtaRow, isRTL && styles.rtlRow, { gap: isSmallPhone ? 8 : 10 }]}>
             <TouchableOpacity
-              style={styles.welcomePrimaryBtn}
+              style={[styles.welcomePrimaryBtn, isSmallPhone && { flexBasis: '100%' }]}
               onPress={() =>
                 continueListeningLesson
                   ? playLesson(continueListeningLesson, continuePos)
@@ -315,27 +360,27 @@ export const HomeScreen = ({ onOpenProfile }) => {
               activeOpacity={0.85}
             >
               <Ionicons name="play-circle" size={18} color="#064E3B" />
-              <Text style={styles.welcomePrimaryBtnText}>
+              <Text style={styles.welcomePrimaryBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
                 {language === 'ar'
                   ? 'ابدأ الاستماع الآن'
                   : language === 'am'
-                  ? 'ደርስ መከታተል ጀምር'
-                  : 'Start Learning'}
+                    ? 'ደርስ መከታተል ጀምር'
+                    : 'Start Learning'}
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.welcomeSecondaryBtn}
+              style={[styles.welcomeSecondaryBtn, isSmallPhone && { flexBasis: '100%' }]}
               onPress={() => setActiveTab('downloads')}
               activeOpacity={0.85}
             >
               <Ionicons name="cloud-done-outline" size={16} color="#FFFFFF" />
-              <Text style={styles.welcomeSecondaryBtnText}>
+              <Text style={styles.welcomeSecondaryBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
                 {language === 'ar'
                   ? `أوفلاين (${downloadedIds.size})`
                   : language === 'am'
-                  ? `ከመስመር ውጭ (${downloadedIds.size})`
-                  : `Offline (${downloadedIds.size})`}
+                    ? `ከመስመር ውጭ (${downloadedIds.size})`
+                    : `Offline (${downloadedIds.size})`}
               </Text>
             </TouchableOpacity>
           </View>
@@ -388,11 +433,11 @@ export const HomeScreen = ({ onOpenProfile }) => {
               ? language === 'ar'
                 ? `وضع عدم الاتصال • ${downloadedIds.size} دروس جاهزة أوفلاين`
                 : language === 'am'
-                ? `ከመስመር ውጭ (Offline) • ${downloadedIds.size} የወረዱ ደርሶች ይሰራሉ`
-                : `Offline Mode • ${downloadedIds.size} audio lessons ready offline`
+                  ? `ከመስመር ውጭ (Offline) • ${downloadedIds.size} የወረዱ ደርሶች ይሰራሉ`
+                  : `Offline Mode • ${downloadedIds.size} audio lessons ready offline`
               : isSyncing
-              ? 'ከቴሌግራም ቻናል ጋር በማመሳሰል ላይ...'
-              : lastSyncResult?.message || '@abdulham ይፋዊ ቻናል ቀጥታ ግንኙነት'}
+                ? 'ከቴሌግራም ቻናል ጋር በማመሳሰል ላይ...'
+                : lastSyncResult?.message || '@abdulham ይፋዊ ቻናል ቀጥታ ግንኙነት'}
           </Text>
         </View>
         <TouchableOpacity
@@ -433,8 +478,8 @@ export const HomeScreen = ({ onOpenProfile }) => {
                 {language === 'ar'
                   ? activeInsight.badge_ar
                   : language === 'am'
-                  ? activeInsight.badge_am
-                  : activeInsight.badge_en}
+                    ? activeInsight.badge_am
+                    : activeInsight.badge_en}
               </Text>
             </View>
             <TouchableOpacity
@@ -464,8 +509,8 @@ export const HomeScreen = ({ onOpenProfile }) => {
               {language === 'ar'
                 ? activeInsight.cta_ar
                 : language === 'am'
-                ? activeInsight.cta_am
-                : activeInsight.cta_en}
+                  ? activeInsight.cta_am
+                  : activeInsight.cta_en}
             </Text>
             <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={14} color="#0D9488" />
           </TouchableOpacity>
@@ -479,70 +524,70 @@ export const HomeScreen = ({ onOpenProfile }) => {
             {language === 'ar'
               ? 'مسارات التعلّم السريعة'
               : language === 'am'
-              ? 'ፈጣን የትምህርት መምሪያ'
-              : 'Guided Learning Tracks'}
+                ? 'ፈጣን የትምህርት መምሪያ'
+                : 'Guided Learning Tracks'}
           </Text>
-          <View style={styles.trackGrid}>
+          <View style={[styles.trackGrid, { gap: gridGap }]}>
             <TouchableOpacity
-              style={[styles.trackCard, isDark && styles.trackCardDark]}
+              style={[styles.trackCard, { width: gridItemWidth, padding: isSmallPhone ? 11 : 13 }, isDark && styles.trackCardDark]}
               onPress={() => navigateToCategory('cat_aqeedah')}
               activeOpacity={0.8}
             >
               <View style={[styles.trackIcon, { backgroundColor: '#CCFBF1' }]}>
                 <Ionicons name="shield-checkmark" size={20} color="#0D9488" />
               </View>
-              <Text style={[styles.trackTitle, isDark && styles.textLight]}>
+              <Text style={[styles.trackTitle, isDark && styles.textLight]} numberOfLines={1}>
                 {language === 'ar' ? 'العقيدة والتوحيد' : language === 'am' ? 'ዐቂዳና ተውሒድ' : 'Aqeedah & Creed'}
               </Text>
-              <Text style={[styles.trackSub, isDark && styles.textMutedDark]}>
+              <Text style={[styles.trackSub, isDark && styles.textMutedDark]} numberOfLines={1}>
                 {aqeedahCount} {t.lessonCount} • {language === 'am' ? 'መሠረታዊ' : 'Foundations'}
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.trackCard, isDark && styles.trackCardDark]}
+              style={[styles.trackCard, { width: gridItemWidth, padding: isSmallPhone ? 11 : 13 }, isDark && styles.trackCardDark]}
               onPress={() => navigateToCategory('cat_manhaj')}
               activeOpacity={0.8}
             >
               <View style={[styles.trackIcon, { backgroundColor: '#E0E7FF' }]}>
                 <Ionicons name="compass" size={20} color="#4F46E5" />
               </View>
-              <Text style={[styles.trackTitle, isDark && styles.textLight]}>
+              <Text style={[styles.trackTitle, isDark && styles.textLight]} numberOfLines={1}>
                 {language === 'ar' ? 'المنهج والردود' : language === 'am' ? 'መንሐጅና ረድዶች' : 'Manhaj & Clarity'}
               </Text>
-              <Text style={[styles.trackSub, isDark && styles.textMutedDark]}>
+              <Text style={[styles.trackSub, isDark && styles.textMutedDark]} numberOfLines={1}>
                 {manhajCount} {t.lessonCount} • {language === 'am' ? 'የሱና መንገድ' : 'Salafi Manhaj'}
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.trackCard, isDark && styles.trackCardDark]}
+              style={[styles.trackCard, { width: gridItemWidth, padding: isSmallPhone ? 11 : 13 }, isDark && styles.trackCardDark]}
               onPress={() => setActiveTab('newsFatwa')}
               activeOpacity={0.8}
             >
               <View style={[styles.trackIcon, { backgroundColor: '#DBEAFE' }]}>
                 <Ionicons name="volume-high" size={20} color="#2563EB" />
               </View>
-              <Text style={[styles.trackTitle, isDark && styles.textLight]}>
+              <Text style={[styles.trackTitle, isDark && styles.textLight]} numberOfLines={1}>
                 {language === 'ar' ? 'الفتاوى الصوتية' : language === 'am' ? 'የድምፅ ፈታዋዎች' : 'Audio Fatwa Q&A'}
               </Text>
-              <Text style={[styles.trackSub, isDark && styles.textMutedDark]}>
+              <Text style={[styles.trackSub, isDark && styles.textMutedDark]} numberOfLines={1}>
                 {(fatwas || []).length} {language === 'am' ? 'ጥያቄና መልስ' : 'Audio Q&As'}
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.trackCard, isDark && styles.trackCardDark]}
+              style={[styles.trackCard, { width: gridItemWidth, padding: isSmallPhone ? 11 : 13 }, isDark && styles.trackCardDark]}
               onPress={openLibraryPdfs}
               activeOpacity={0.8}
             >
               <View style={[styles.trackIcon, { backgroundColor: '#FEF3C7' }]}>
                 <Ionicons name="document-text" size={20} color="#D97706" />
               </View>
-              <Text style={[styles.trackTitle, isDark && styles.textLight]}>
+              <Text style={[styles.trackTitle, isDark && styles.textLight]} numberOfLines={1}>
                 {language === 'ar' ? 'كتب الـ PDF' : language === 'am' ? 'የPDF ኪታቦች' : 'Kitab PDF Library'}
               </Text>
-              <Text style={[styles.trackSub, isDark && styles.textMutedDark]}>
+              <Text style={[styles.trackSub, isDark && styles.textMutedDark]} numberOfLines={1}>
                 {(pdfs || []).length} {language === 'am' ? 'መጽሐፍት • Offline' : 'Books • Any Reader'}
               </Text>
             </TouchableOpacity>
@@ -695,12 +740,12 @@ export const HomeScreen = ({ onOpenProfile }) => {
             {recentlyPlayedLessons.map((rec) => (
               <TouchableOpacity
                 key={rec.id}
-                style={[styles.historyPill, isDark && styles.historyPillDark]}
+                style={[styles.historyPill, { width: historyCardWidth }, isDark && styles.historyPillDark]}
                 onPress={() => playLesson(rec)}
                 activeOpacity={0.8}
               >
                 <Ionicons name="play-circle" size={24} color="#0D9488" />
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={[styles.historyTitle, isDark && styles.textLight]} numberOfLines={1}>
                     {getTitle(rec)}
                   </Text>
@@ -729,7 +774,11 @@ export const HomeScreen = ({ onOpenProfile }) => {
                   onPress={() => navigateToSeries(s.id)}
                   activeOpacity={0.8}
                 >
-                  <Image source={getBookCover(s.id)} style={styles.seriesCover} resizeMode="cover" />
+                  <Image
+                    source={getBookCover(s.id)}
+                    style={[styles.seriesCover, { width: seriesCoverSize, height: seriesCoverSize }]}
+                    resizeMode="cover"
+                  />
                   <View style={[styles.seriesInfo, isRTL && { alignItems: 'flex-end' }]}>
                     <Text style={[styles.seriesTitle, isDark && styles.textLight]} numberOfLines={1}>{getTitle(s)}</Text>
                     <Text style={[styles.seriesAuthor, isDark && styles.textMutedDark]} numberOfLines={1}>{s.author}</Text>
@@ -821,17 +870,17 @@ export const HomeScreen = ({ onOpenProfile }) => {
             {categories.map((cat) => (
               <TouchableOpacity
                 key={cat.id}
-                style={[styles.categoryPill, isDark && styles.categoryPillDark]}
+                style={[styles.categoryPill, { width: categoryCardWidth }, isDark && styles.categoryPillDark]}
                 onPress={() => navigateToCategory(cat.id)}
                 activeOpacity={0.8}
               >
                 <View style={[styles.categoryIconCircle, { backgroundColor: `${cat.color}20` }]}>
                   <Ionicons name={cat.icon || 'book'} size={18} color={cat.color} />
                 </View>
-                <Text style={[styles.categoryName, isDark && styles.textLight]}>
+                <Text style={[styles.categoryName, isDark && styles.textLight]} numberOfLines={1}>
                   {getTitle(cat)}
                 </Text>
-                <Text style={[styles.categoryCount, isDark && styles.textMutedDark]}>
+                <Text style={[styles.categoryCount, isDark && styles.textMutedDark]} numberOfLines={1}>
                   {cat.itemCount} {t.lessonCount}
                 </Text>
               </TouchableOpacity>
@@ -858,6 +907,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
               key={item.id}
               style={[
                 styles.lessonCard,
+                isSmallPhone && { padding: 10, gap: 8 },
                 isDark && styles.lessonCardDark,
                 isCurrent && (isDark ? styles.lessonCardCurrentDark : styles.lessonCardCurrent),
                 isRTL && styles.rtlRow,
@@ -868,7 +918,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
               <View style={styles.playIconContainer}>
                 <Ionicons
                   name={isCurrent && isPlaying ? 'pause-circle' : 'play-circle'}
-                  size={36}
+                  size={isSmallPhone ? 32 : 36}
                   color={isCurrent ? '#0D9488' : '#0F766E'}
                 />
               </View>
@@ -910,13 +960,13 @@ export const HomeScreen = ({ onOpenProfile }) => {
                           ? language === 'ar'
                             ? 'PDF + نص'
                             : language === 'am'
-                            ? 'PDF እና ፅሁፍ'
-                            : 'PDF + Blog'
+                              ? 'PDF እና ፅሁፍ'
+                              : 'PDF + Blog'
                           : language === 'ar'
-                          ? 'نص الدرس'
-                          : language === 'am'
-                          ? 'ፅሁፍ (Blog)'
-                          : 'Blog'}
+                            ? 'نص الدرس'
+                            : language === 'am'
+                              ? 'ፅሁፍ (Blog)'
+                              : 'Blog'}
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -1015,7 +1065,11 @@ export const HomeScreen = ({ onOpenProfile }) => {
                 onPress={() => navigateToSeries(s.id)}
                 activeOpacity={0.8}
               >
-                <Image source={getBookCover(s.id)} style={styles.seriesCover} resizeMode="cover" />
+                <Image
+                  source={getBookCover(s.id)}
+                  style={[styles.seriesCover, { width: seriesCoverSize, height: seriesCoverSize }]}
+                  resizeMode="cover"
+                />
                 <View style={[styles.seriesInfo, isRTL && { alignItems: 'flex-end' }]}>
                   <Text style={[styles.seriesTitle, isDark && styles.textLight]} numberOfLines={1}>
                     {getTitle(s)}
@@ -1349,6 +1403,7 @@ const styles = StyleSheet.create({
   },
   lessonDetails: {
     flex: 1,
+    minWidth: 0,
   },
   lessonTitle: {
     fontSize: 14,
@@ -1363,7 +1418,10 @@ const styles = StyleSheet.create({
   },
   lessonMeta: {
     flexDirection: 'row',
-    gap: 12,
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    rowGap: 4,
+    columnGap: 8,
   },
   metaSmall: {
     fontSize: 11,
@@ -1411,6 +1469,7 @@ const styles = StyleSheet.create({
   },
   seriesInfo: {
     flex: 1,
+    minWidth: 0,
     justifyContent: 'center',
   },
   seriesTitle: {
@@ -1433,6 +1492,9 @@ const styles = StyleSheet.create({
   },
   seriesBadgeRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
   },
   seriesPartsPill: {
     backgroundColor: '#F1F5F9',
@@ -1529,17 +1591,21 @@ const styles = StyleSheet.create({
   },
   progressStripInfo: {
     flex: 1,
+    minWidth: 0,
   },
   progressStripHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 4,
     marginBottom: 6,
   },
   progressStripTitle: {
     fontSize: 13,
     fontWeight: '800',
     color: '#0F172A',
+    flexShrink: 1,
   },
   progressStreakText: {
     fontSize: 11,
@@ -1560,12 +1626,15 @@ const styles = StyleSheet.create({
   },
   progressFooterRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 4,
   },
   progressMinsText: {
     fontSize: 11,
     color: '#64748B',
+    flexShrink: 1,
   },
   viewProfilePill: {
     fontSize: 11,
@@ -1590,8 +1659,10 @@ const styles = StyleSheet.create({
   },
   syncBar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     backgroundColor: '#F0FDFA',
     borderWidth: 1,
     borderColor: '#CCFBF1',
@@ -1609,7 +1680,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     flex: 1,
-    marginRight: 8,
+    minWidth: 160,
   },
   liveDot: {
     width: 7,
@@ -1636,7 +1707,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#0D9488',
-    paddingVertical: 3,
+    paddingVertical: 4,
     paddingHorizontal: 8,
     borderRadius: 6,
   },
@@ -1679,6 +1750,7 @@ const styles = StyleSheet.create({
   },
   welcomeTextCol: {
     flex: 1,
+    minWidth: 0,
   },
   salamText: {
     fontSize: 11,
@@ -1699,6 +1771,7 @@ const styles = StyleSheet.create({
   },
   kpiGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     marginBottom: 14,
   },
@@ -1725,16 +1798,19 @@ const styles = StyleSheet.create({
   },
   welcomeCtaRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
   },
   welcomePrimaryBtn: {
     flex: 1.4,
+    minWidth: 140,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     backgroundColor: '#FDE68A',
     paddingVertical: 10,
+    paddingHorizontal: 12,
     borderRadius: 12,
   },
   welcomePrimaryBtnText: {
@@ -1744,12 +1820,14 @@ const styles = StyleSheet.create({
   },
   welcomeSecondaryBtn: {
     flex: 1,
+    minWidth: 115,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     backgroundColor: 'rgba(255, 255, 255, 0.15)',
     paddingVertical: 10,
+    paddingHorizontal: 10,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.28)',
@@ -1773,8 +1851,10 @@ const styles = StyleSheet.create({
   },
   insightHeaderRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 6,
     marginBottom: 8,
   },
   insightBadge: {
@@ -1840,7 +1920,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   trackCard: {
-    width: '48%',
+    minWidth: 0,
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 13,
@@ -1878,7 +1958,6 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     paddingHorizontal: 7,
     borderRadius: 6,
-    marginLeft: 6,
   },
   seriesPdfPillText: {
     fontSize: 10,

@@ -5,12 +5,14 @@ import { useAudioPlayer } from '../context/AudioPlayerContext';
 import { useApp } from '../context/AppContext';
 import { BookReaderModal } from './BookReaderModal';
 import { getBookCover } from '../data/bookCovers';
+import { useResponsiveLayout } from '../utils/responsive';
 
 export const MiniPlayer = () => {
   const { currentLesson, isPlaying, togglePlayPause, setIsFullPlayerVisible, positionSec, durationSec, skipBy } =
     useAudioPlayer();
   const { language, isRTL, theme } = useApp();
   const isDark = theme === 'dark';
+  const { isSmallPhone, isTablet, horizontalPadding } = useResponsiveLayout(960);
 
   const [showBookModal, setShowBookModal] = useState(false);
 
@@ -33,11 +35,25 @@ export const MiniPlayer = () => {
       </View>
 
       <TouchableOpacity
-        style={[styles.container, isRTL && styles.rtlRow]}
+        style={[
+          styles.container,
+          isRTL && styles.rtlRow,
+          {
+            maxWidth: isTablet ? 960 : '100%',
+            paddingHorizontal: horizontalPadding,
+            gap: isSmallPhone ? 8 : 10,
+            minHeight: isSmallPhone ? 56 : 60,
+          },
+        ]}
         onPress={() => setIsFullPlayerVisible(true)}
         activeOpacity={0.9}
       >
-        <View style={styles.artworkContainer}>
+        <View
+          style={[
+            styles.artworkContainer,
+            isSmallPhone && { width: 38, height: 38, borderRadius: 9 },
+          ]}
+        >
           <Image
             source={getBookCover(
               currentLesson?.seriesId || (String(currentLesson?.id || '').startsWith('fat_') ? 'ser_fatawa_series' : null)
@@ -48,7 +64,10 @@ export const MiniPlayer = () => {
         </View>
 
         <View style={[styles.infoSection, isRTL && { alignItems: 'flex-end' }]}>
-          <Text style={[styles.title, isDark && styles.textLight]} numberOfLines={1}>
+          <Text
+            style={[styles.title, isSmallPhone && { fontSize: 12.5 }, isDark && styles.textLight]}
+            numberOfLines={1}
+          >
             {lessonTitle}
           </Text>
           <Text style={[styles.speaker, isDark && styles.speakerDark]} numberOfLines={1}>
@@ -56,7 +75,7 @@ export const MiniPlayer = () => {
           </Text>
         </View>
 
-        <View style={[styles.controls, isRTL && styles.rtlRow]}>
+        <View style={[styles.controls, isRTL && styles.rtlRow, isSmallPhone && { gap: 6 }]}>
           <TouchableOpacity
             style={styles.controlBtn}
             onPress={(e) => {
@@ -65,7 +84,7 @@ export const MiniPlayer = () => {
             }}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Ionicons name="book-outline" size={20} color="#0D9488" />
+            <Ionicons name="book-outline" size={isSmallPhone ? 18 : 20} color="#0D9488" />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -73,15 +92,18 @@ export const MiniPlayer = () => {
             onPress={() => skipBy(-15)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Ionicons name="refresh" size={18} color={isDark ? '#E2E8F0' : '#475569'} />
+            <Ionicons name="refresh" size={isSmallPhone ? 17 : 18} color={isDark ? '#E2E8F0' : '#475569'} />
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.playPauseBtn}
+            style={[
+              styles.playPauseBtn,
+              isSmallPhone && { width: 34, height: 34, borderRadius: 17 },
+            ]}
             onPress={togglePlayPause}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Ionicons name={isPlaying ? 'pause' : 'play'} size={20} color="#FFFFFF" />
+            <Ionicons name={isPlaying ? 'pause' : 'play'} size={isSmallPhone ? 18 : 20} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
       </TouchableOpacity>
@@ -121,11 +143,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#0D9488',
   },
   container: {
-    height: 60,
+    width: '100%',
+    alignSelf: 'center',
+    minHeight: 60,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    gap: 10,
   },
   rtlRow: {
     flexDirection: 'row-reverse',

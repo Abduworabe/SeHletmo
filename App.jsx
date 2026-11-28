@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { StyleSheet, SafeAreaView, View, StatusBar } from 'react-native';
+import { StyleSheet, View, StatusBar } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/context/AppContext';
 import { AudioPlayerProvider } from './src/context/AudioPlayerContext';
 import { Header } from './src/components/Header';
@@ -40,7 +41,7 @@ const MainApp = () => {
   };
 
   return (
-    <SafeAreaView style={[styles.root, isDark && styles.rootDark]}>
+    <SafeAreaView style={[styles.root, isDark && styles.rootDark]} edges={['top', 'left', 'right']}>
       <StatusBar
         barStyle={isDark ? 'light-content' : 'dark-content'}
         backgroundColor={isDark ? '#0F172A' : '#FFFFFF'}
@@ -62,11 +63,13 @@ const MainApp = () => {
 
 export default function App() {
   return (
-    <AppProvider>
-      <AudioPlayerProvider>
-        <MainApp />
-      </AudioPlayerProvider>
-    </AppProvider>
+    <SafeAreaProvider>
+      <AppProvider>
+        <AudioPlayerProvider>
+          <MainApp />
+        </AudioPlayerProvider>
+      </AppProvider>
+    </SafeAreaProvider>
   );
 }
 
