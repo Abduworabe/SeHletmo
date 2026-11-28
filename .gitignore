@@ -46,3 +46,4 @@ audit_output.txt
 gaps_audit.txt
 kitab_audit.txt
 live_and_candidates.txt
+*.apk

@@ -49,7 +49,7 @@ export const AudioPlayerProvider = ({ children }) => {
   const lastAccrualSecondRef = useRef(-1);
   const lastSavedSecondRef = useRef(-1);
   const didFinishCurrentTrackRef = useRef(false);
-  const playNextPartRef = useRef(() => {});
+  const playNextPartRef = useRef(() => { });
   const audioModeReadyRef = useRef(Promise.resolve());
 
   // Keep latest state in refs to avoid recreating playLesson on every tick/progress update

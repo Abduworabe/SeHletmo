@@ -10,9 +10,16 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.abdilkerim.sehletmo",
+      "versionCode": 1,
+      "permissions": [
+        "android.permission.REQUEST_INSTALL_PACKAGES"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#042F2E",
-        "foregroundImage": "./assets/icon.png"
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
       }
     },
     "web": {
@@ -28,7 +35,19 @@
         }
       ],
       "expo-asset",
-      "expo-sharing"
-    ]
+      "expo-sharing",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true,
+            "enableMinifyInReleaseBuilds": false
+          }
+        }
+      ]
+    ],
+    "extra": {
+      "githubRepo": "Abduworabe/SeHletmo"
+    }
   }
 }

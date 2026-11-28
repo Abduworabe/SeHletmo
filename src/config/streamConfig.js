@@ -11,6 +11,33 @@ import { NativeModules, Platform } from 'react-native';
 const FALLBACK_LAN_HOST = '10.144.58.157';
 const PROXY_PORT = 8000;
 
+export const DEFAULT_PROXY_PRESETS = [
+  { id: 'hotspot', label: 'Hotspot (192.168.137.1)', origin: 'http://192.168.137.1:8000' },
+  { id: 'lan', label: 'Wi-Fi LAN (10.144.58.157)', origin: 'http://10.144.58.157:8000' },
+];
+
+let customProxyOrigin = '';
+
+export function normalizeProxyOrigin(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  let trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  if (!/^https?:\/\//i.test(trimmed)) {
+    trimmed = `http://${trimmed}`;
+  }
+  trimmed = trimmed.replace(/\/stream\/?$/i, '').replace(/\/+$/, '');
+  return trimmed;
+}
+
+export function setCustomProxyOrigin(rawUrl) {
+  customProxyOrigin = normalizeProxyOrigin(rawUrl);
+  return customProxyOrigin;
+}
+
+export function getCustomProxyOrigin() {
+  return customProxyOrigin;
+}
+
 export const STREAM_CONFIG = {
   LOCAL_PROXY_URL: `http://${FALLBACK_LAN_HOST}:${PROXY_PORT}/stream`,
   PRODUCTION_PROXY_URL: 'https://telegram-audio-stream.workers.dev/stream',
@@ -45,6 +72,9 @@ export function getDynamicProxyHost() {
 }
 
 export function getProxyOrigin() {
+  if (customProxyOrigin) {
+    return customProxyOrigin;
+  }
   if (STREAM_CONFIG.ACTIVE_MODE === 'production') {
     return STREAM_CONFIG.PRODUCTION_PROXY_URL.replace(/\/stream\/?$/, '');
   }
@@ -61,7 +91,7 @@ export function resolveMediaUrl(rawUrl) {
     return rawUrl;
   }
   const activeOrigin = getProxyOrigin();
-  const localMatch = rawUrl.match(/^https?:\/\/(?:\d{1,3}(?:\.\d{1,3}){3}|localhost|127\.0\.0\.1|10\.0\.2\.2):8000(\/.*)$/i);
+  const localMatch = rawUrl.match(/^https?:\/\/(?:\d{1,3}(?:\.\d{1,3}){3}|localhost|127\.0\.0\.1|10\.0\.2\.2):\d{2,5}(\/.*)$/i);
   if (localMatch && localMatch[1]) {
     return `${activeOrigin}${localMatch[1]}`;
   }

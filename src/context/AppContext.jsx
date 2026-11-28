@@ -4,6 +4,15 @@ import { TRANSLATIONS } from '../data/translations';
 import { INITIAL_ACHIEVEMENTS, STUDENT_RANKS, getStudentRank } from '../data/achievementsData';
 import { checkTelegramChannelUpdates } from '../services/telegramSyncService';
 import {
+  setCustomProxyOrigin as applyCustomProxyOrigin,
+} from '../config/streamConfig';
+import {
+  getInstalledAppVersion,
+  checkGitHubAppUpdate,
+  downloadAndInstallApkUpdate,
+  GITHUB_RELEASES_PAGE,
+} from '../services/appUpdateService';
+import {
   downloadLessonAudioToDisk,
   deleteOfflineAudioFile,
   clearAllOfflineAudioFiles,
@@ -44,6 +53,7 @@ export const AppProvider = ({ children }) => {
   // Hydrate persisted state and real offline files once on startup
   const initialHydration = useMemo(() => {
     const saved = loadPersistedAppState() || {};
+    applyCustomProxyOrigin(saved.customProxyOrigin || '');
     const audioScan = scanOfflineAudioDirectory();
     const pdfScan = scanOfflinePdfDirectory();
     return { saved, audioScan, pdfScan };
@@ -59,6 +69,7 @@ export const AppProvider = ({ children }) => {
   const [language, setLanguage] = useState(saved.language || 'am'); // 'am' | 'ar' | 'en'
   const [theme, setTheme] = useState(saved.theme || 'light'); // 'light' | 'dark'
   const [fontSize, setFontSize] = useState(saved.fontSize || 'normal'); // 'normal' | 'large'
+  const [customProxyOrigin, setCustomProxyOriginState] = useState(saved.customProxyOrigin || '');
   const [activeTab, setActiveTab] = useState('home');
   const [selectedCategoryNav, setSelectedCategoryNav] = useState(null);
   const [libraryTab, setLibraryTab] = useState('categories'); // 'categories' | 'series'
@@ -227,6 +238,7 @@ export const AppProvider = ({ children }) => {
         language,
         theme,
         fontSize,
+        customProxyOrigin,
         isWifiOnly,
         hasCompletedOnboarding,
         user,
@@ -245,6 +257,7 @@ export const AppProvider = ({ children }) => {
     language,
     theme,
     fontSize,
+    customProxyOrigin,
     isWifiOnly,
     hasCompletedOnboarding,
     user,
@@ -1068,6 +1081,109 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  const appVersionInfo = useMemo(() => getInstalledAppVersion(), []);
+  const [appUpdateInfo, setAppUpdateInfo] = useState(null);
+  const [isCheckingAppUpdate, setIsCheckingAppUpdate] = useState(false);
+  const [apkDownloadProgress, setApkDownloadProgress] = useState(null);
+
+  const updateCustomProxyOrigin = useCallback((nextOrigin) => {
+    const normalized = applyCustomProxyOrigin(nextOrigin);
+    setCustomProxyOriginState(normalized);
+    return normalized;
+  }, []);
+
+  const installPendingAppUpdate = useCallback(
+    async (overrideUrl = null) => {
+      const targetUrl = overrideUrl || appUpdateInfo?.apkUrl;
+      if (!targetUrl) {
+        Alert.alert(
+          language === 'am' ? 'የAPK አድራሻ አልተገኘም' : 'No APK Release Found',
+          `${language === 'am' ? 'እባክዎ GitHub Releases ይመልከቱ፦' : 'Please check GitHub Releases:'}\n${GITHUB_RELEASES_PAGE}`
+        );
+        return false;
+      }
+      setApkDownloadProgress(1);
+      try {
+        await downloadAndInstallApkUpdate(
+          targetUrl,
+          appUpdateInfo?.remoteVersion || 'latest',
+          (pct) => setApkDownloadProgress(pct)
+        );
+        return true;
+      } catch (err) {
+        Alert.alert(
+          language === 'am' ? 'APK ማውረድ አልተቻለም' : 'APK Update Error',
+          err?.message || 'Could not download the APK release package.'
+        );
+        return false;
+      } finally {
+        setApkDownloadProgress(null);
+      }
+    },
+    [appUpdateInfo, language]
+  );
+
+  const checkForAppUpdates = useCallback(
+    async (silent = false) => {
+      setIsCheckingAppUpdate(true);
+      try {
+        const info = await checkGitHubAppUpdate();
+        setAppUpdateInfo(info);
+        if (!silent) {
+          if (info.hasUpdate && info.apkUrl) {
+            Alert.alert(
+              language === 'am'
+                ? `አዲስ መተግበሪያ v${info.remoteVersion} ተገኝቷል`
+                : `Update Available (v${info.remoteVersion})`,
+              `${language === 'am' ? 'አሁን ያለው' : 'Installed'}: v${info.installedVersion}\n${info.apkSizeMB ? `${language === 'am' ? 'መጠን' : 'Size'}: ${info.apkSizeMB} MB` : ''
+              }`,
+              [
+                { text: language === 'am' ? 'በኋላ' : 'Later', style: 'cancel' },
+                {
+                  text: language === 'am' ? 'አውርድና ጫን' : 'Download & Install',
+                  onPress: () => installPendingAppUpdate(info.apkUrl),
+                },
+              ]
+            );
+          } else if (info.apkUrl) {
+            Alert.alert(
+              language === 'am' ? 'መተግበሪያው ወቅታዊ ነው' : 'App Is Up to Date',
+              `${language === 'am' ? 'አሁን ያለው ሥሪት' : 'Installed'}: v${info.installedVersion} (Build ${info.installedVersionCode})${info.commitShort ? `\nGitHub Build: ${info.commitShort}` : ''
+              }`,
+              [
+                {
+                  text: language === 'am' ? 'የቅርቡን APK ጫን' : 'Re-download APK',
+                  onPress: () => installPendingAppUpdate(info.apkUrl),
+                },
+                { text: 'OK', style: 'cancel' },
+              ]
+            );
+          } else {
+            Alert.alert(
+              language === 'am' ? 'መተግበሪያው ወቅታዊ ነው' : 'GitHub Repo Connected',
+              `v${info.installedVersion} • ${appVersionInfo.repo}\n${language === 'am'
+                ? 'የGitHub Release APK ሲዘጋጅ እዚህ በነፃ ማውረድ ይችላሉ።'
+                : 'New pushed releases on main will appear here automatically.'
+              }`
+            );
+          }
+        }
+        return info;
+      } catch (err) {
+        if (!silent) {
+          Alert.alert(
+            language === 'am' ? 'GitHub ማረጋገጥ አልተቻለም' : 'Update Check Offline',
+            err?.message || 'Check your internet connection and try again.'
+          );
+        }
+        return null;
+      } finally {
+        setIsCheckingAppUpdate(false);
+      }
+    },
+    [appVersionInfo.repo, installPendingAppUpdate, language]
+  );
+
   // Immediate offline check + auto-sync on startup
   const startupSyncDoneRef = React.useRef(false);
   useEffect(() => {
@@ -1173,11 +1289,19 @@ export const AppProvider = ({ children }) => {
     getCategoryProgress,
     recentAchievementToast,
     achievementsList: INITIAL_ACHIEVEMENTS,
-    // Telegram Live Sync
+    // Telegram Live Sync, Custom Server & GitHub Self-Updater
     isSyncing,
     lastSyncResult,
     syncWithTelegram,
     addNewLessons,
+    customProxyOrigin,
+    updateCustomProxyOrigin,
+    appVersionInfo,
+    appUpdateInfo,
+    isCheckingAppUpdate,
+    apkDownloadProgress,
+    checkForAppUpdates,
+    installPendingAppUpdate,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
