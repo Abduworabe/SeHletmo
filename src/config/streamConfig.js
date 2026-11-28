@@ -9,14 +9,16 @@
 import { NativeModules, Platform } from 'react-native';
 
 const FALLBACK_LAN_HOST = '10.144.58.157';
+const HOTSPOT_HOST = '192.168.137.1';
 const PROXY_PORT = 8000;
 
 export const DEFAULT_PROXY_PRESETS = [
-  { id: 'hotspot', label: 'Hotspot (192.168.137.1)', origin: 'http://192.168.137.1:8000' },
-  { id: 'lan', label: 'Wi-Fi LAN (10.144.58.157)', origin: 'http://10.144.58.157:8000' },
+  { id: 'hotspot', label: 'Hotspot (192.168.137.1)', origin: `http://${HOTSPOT_HOST}:${PROXY_PORT}` },
+  { id: 'lan', label: 'Wi-Fi LAN (10.144.58.157)', origin: `http://${FALLBACK_LAN_HOST}:${PROXY_PORT}` },
 ];
 
 let customProxyOrigin = '';
+let resolvedProxyOrigin = '';
 
 export function normalizeProxyOrigin(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return '';
@@ -36,6 +38,11 @@ export function setCustomProxyOrigin(rawUrl) {
 
 export function getCustomProxyOrigin() {
   return customProxyOrigin;
+}
+
+export function setResolvedProxyOrigin(origin) {
+  resolvedProxyOrigin = normalizeProxyOrigin(origin);
+  return resolvedProxyOrigin;
 }
 
 export const STREAM_CONFIG = {
@@ -75,6 +82,9 @@ export function getProxyOrigin() {
   if (customProxyOrigin) {
     return customProxyOrigin;
   }
+  if (resolvedProxyOrigin) {
+    return resolvedProxyOrigin;
+  }
   if (STREAM_CONFIG.ACTIVE_MODE === 'production') {
     return STREAM_CONFIG.PRODUCTION_PROXY_URL.replace(/\/stream\/?$/, '');
   }
@@ -82,15 +92,87 @@ export function getProxyOrigin() {
 }
 
 /**
+ * Returns prioritized unique proxy origins for automatic LAN / Hotspot / Emulator discovery.
+ */
+export function getCandidateProxyOrigins() {
+  const raw = [];
+  if (customProxyOrigin) raw.push(customProxyOrigin);
+  if (resolvedProxyOrigin) raw.push(resolvedProxyOrigin);
+  raw.push(`http://${getDynamicProxyHost()}:${PROXY_PORT}`);
+  raw.push(`http://${HOTSPOT_HOST}:${PROXY_PORT}`);
+  raw.push(`http://${FALLBACK_LAN_HOST}:${PROXY_PORT}`);
+  if (Platform.OS === 'android') {
+    raw.push(`http://10.0.2.2:${PROXY_PORT}`);
+  }
+  return Array.from(new Set(raw.filter(Boolean)));
+}
+
+/**
+ * Probes candidate proxy origins for `/health` and remembers the first reachable host.
+ */
+export async function probeReachableProxyOrigin(timeoutMs = 2200) {
+  const candidates = getCandidateProxyOrigins();
+  if (!candidates.length) return null;
+
+  const checkOne = async (origin) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${origin}/health`, {
+        method: 'GET',
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        return origin;
+      }
+      throw new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      clearTimeout(timer);
+      throw err;
+    }
+  };
+
+  try {
+    const winner = await new Promise((resolve) => {
+      let remaining = candidates.length;
+      let settled = false;
+      candidates.forEach((origin) => {
+        checkOne(origin)
+          .then((okOrigin) => {
+            if (!settled) {
+              settled = true;
+              resolve(okOrigin);
+            }
+          })
+          .catch(() => {
+            remaining -= 1;
+            if (!settled && remaining <= 0) {
+              resolve(null);
+            }
+          });
+      });
+    });
+    if (winner) {
+      resolvedProxyOrigin = winner;
+      return winner;
+    }
+  } catch {
+    // none responded within timeout
+  }
+  return null;
+}
+
+/**
  * Rewrites hardcoded static local proxy origins (e.g. from generated JSON catalog)
  * to the currently active reachable proxy host/origin.
  */
-export function resolveMediaUrl(rawUrl) {
+export function resolveMediaUrl(rawUrl, overrideOrigin = null) {
   if (!rawUrl || typeof rawUrl !== 'string') return '';
   if (rawUrl.startsWith('file://') || rawUrl.startsWith('content://')) {
     return rawUrl;
   }
-  const activeOrigin = getProxyOrigin();
+  const activeOrigin = normalizeProxyOrigin(overrideOrigin) || getProxyOrigin();
   const localMatch = rawUrl.match(/^https?:\/\/(?:\d{1,3}(?:\.\d{1,3}){3}|localhost|127\.0\.0\.1|10\.0\.2\.2):\d{2,5}(\/.*)$/i);
   if (localMatch && localMatch[1]) {
     return `${activeOrigin}${localMatch[1]}`;
@@ -98,29 +180,31 @@ export function resolveMediaUrl(rawUrl) {
   return rawUrl;
 }
 
-export const getLessonAudioUrl = (lesson) => {
+export const getLessonAudioUrl = (lesson, overrideOrigin = null) => {
   if (!lesson) return '';
   const msgId = lesson.telegram_msg_id || (lesson.id ? String(lesson.id).replace(/^(les_|fat_)/, '') : null);
 
   if (lesson.answer_audio_url) {
-    return resolveMediaUrl(lesson.answer_audio_url);
+    return resolveMediaUrl(lesson.answer_audio_url, overrideOrigin);
   }
 
+  const origin = normalizeProxyOrigin(overrideOrigin) || getProxyOrigin();
   if (STREAM_CONFIG.ACTIVE_MODE === 'local' && msgId) {
-    return `${getProxyOrigin()}/stream?msg_id=${msgId}`;
+    return `${origin}/stream?msg_id=${msgId}`;
   }
 
   if (STREAM_CONFIG.ACTIVE_MODE === 'production' && msgId) {
     return `${STREAM_CONFIG.PRODUCTION_PROXY_URL}?msg_id=${msgId}`;
   }
 
-  return resolveMediaUrl(lesson.audio_url) || `https://t.me/${STREAM_CONFIG.CHANNEL}/${msgId}`;
+  return resolveMediaUrl(lesson.audio_url, overrideOrigin) || `https://t.me/${STREAM_CONFIG.CHANNEL}/${msgId}`;
 };
 
-export const getPdfUrl = (pdfUrlOrItem, fallbackMsgId = null) => {
+export const getPdfUrl = (pdfUrlOrItem, fallbackMsgId = null, overrideOrigin = null) => {
   const raw = typeof pdfUrlOrItem === 'string' ? pdfUrlOrItem : (pdfUrlOrItem?.pdf_url || pdfUrlOrItem?.book_pdf_url);
-  if (raw) return resolveMediaUrl(raw);
-  if (fallbackMsgId) return `${getProxyOrigin()}/pdf?msg_id=${fallbackMsgId}`;
+  if (raw) return resolveMediaUrl(raw, overrideOrigin);
+  const origin = normalizeProxyOrigin(overrideOrigin) || getProxyOrigin();
+  if (fallbackMsgId) return `${origin}/pdf?msg_id=${fallbackMsgId}`;
   return '';
 };
 

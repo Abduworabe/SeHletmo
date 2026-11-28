@@ -1,7 +1,13 @@
 import { Platform } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { getLessonAudioUrl, getPdfUrl, getProxyOrigin, STREAM_CONFIG } from '../config/streamConfig';
+import {
+  getLessonAudioUrl,
+  getPdfUrl,
+  getProxyOrigin,
+  probeReachableProxyOrigin,
+  STREAM_CONFIG,
+} from '../config/streamConfig';
 
 const STATE_FILENAME = 'app_state_v1.json';
 const WEB_STATE_KEY = 'sehletmo_app_state_v1';
@@ -56,6 +62,32 @@ export function getLocalAudioUriIfExists(lesson) {
   return null;
 }
 
+async function downloadWithAutoFailover(buildUrl, destFile, options = {}) {
+  const primaryUrl = buildUrl(null);
+  if (!primaryUrl || !primaryUrl.startsWith('http')) {
+    throw new Error('No remote server URL configured for this item.');
+  }
+
+  try {
+    return await File.downloadFileAsync(primaryUrl, destFile, {
+      idempotent: true,
+      ...options,
+    });
+  } catch (primaryErr) {
+    const discoveredOrigin = await probeReachableProxyOrigin(2500);
+    if (discoveredOrigin) {
+      const retryUrl = buildUrl(discoveredOrigin);
+      if (retryUrl && retryUrl !== primaryUrl) {
+        return await File.downloadFileAsync(retryUrl, destFile, {
+          idempotent: true,
+          ...options,
+        });
+      }
+    }
+    throw primaryErr;
+  }
+}
+
 export async function downloadLessonAudioToDisk(lesson, onProgress) {
   if (!lesson) throw new Error('Lesson missing');
   const remoteUrl = getLessonAudioUrl(lesson);
@@ -68,22 +100,25 @@ export async function downloadLessonAudioToDisk(lesson, onProgress) {
   const destFile = getOfflineAudioFile(lesson);
 
   let lastReportedPct = 0;
-  const resultFile = await File.downloadFileAsync(remoteUrl, destFile, {
-    idempotent: true,
-    headers: { Accept: 'audio/*,*/*' },
-    onProgress: ({ bytesWritten, totalBytes }) => {
-      if (!onProgress) return;
-      const estTotal =
-        totalBytes && totalBytes > 0
-          ? totalBytes
-          : Math.max((lesson.size_mb || 8) * 1024 * 1024, bytesWritten + 1024);
-      const pct = Math.min(99, Math.max(2, Math.round((bytesWritten / estTotal) * 100)));
-      if (pct - lastReportedPct >= 4 || pct >= 98) {
-        lastReportedPct = pct;
-        onProgress(pct);
-      }
-    },
-  });
+  const resultFile = await downloadWithAutoFailover(
+    (overrideOrigin) => getLessonAudioUrl(lesson, overrideOrigin),
+    destFile,
+    {
+      headers: { Accept: 'audio/*,*/*' },
+      onProgress: ({ bytesWritten, totalBytes }) => {
+        if (!onProgress) return;
+        const estTotal =
+          totalBytes && totalBytes > 0
+            ? totalBytes
+            : Math.max((lesson.size_mb || 8) * 1024 * 1024, bytesWritten + 1024);
+        const pct = Math.min(99, Math.max(2, Math.round((bytesWritten / estTotal) * 100)));
+        if (pct - lastReportedPct >= 4 || pct >= 98) {
+          lastReportedPct = pct;
+          onProgress(pct);
+        }
+      },
+    }
+  );
 
   if (!resultFile.exists || resultFile.size <= 1024) {
     try {
@@ -199,7 +234,6 @@ export function getLocalPdfFileIfExists(pdfUrl, fallbackTitle = 'document') {
 
 export async function downloadPdfToOfflineStorage(pdfUrl, fallbackTitle = 'Kitab PDF') {
   if (!pdfUrl) throw new Error('PDF URL missing');
-  const resolvedUrl = getPdfUrl(pdfUrl);
   const existing = getLocalPdfFileIfExists(pdfUrl, fallbackTitle);
   const dir = getPdfDirectory();
   ensureDirectory(dir);
@@ -210,7 +244,10 @@ export async function downloadPdfToOfflineStorage(pdfUrl, fallbackTitle = 'Kitab
     return targetFile;
   }
 
-  const downloaded = await File.downloadFileAsync(resolvedUrl, targetFile, { idempotent: true });
+  const downloaded = await downloadWithAutoFailover(
+    (overrideOrigin) => getPdfUrl(pdfUrl, null, overrideOrigin),
+    targetFile
+  );
   if (!downloaded.exists || downloaded.size <= 1024) {
     try {
       if (downloaded.exists) downloaded.delete();
@@ -302,35 +339,43 @@ export async function savePersistedAppState(stateObj) {
 
 // --- Lightweight Network / Proxy Reachability Check ---
 
-export async function checkNetworkConnectivity() {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 3500);
-  try {
-    const healthUrl = `${getProxyOrigin()}/health`;
-    const res = await fetch(healthUrl, {
-      method: 'GET',
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-    if (res.ok) return true;
-  } catch {
-    clearTimeout(timeoutId);
+export async function checkProxyConnectivity() {
+  const discovered = await probeReachableProxyOrigin(2200);
+  if (discovered) {
+    return {
+      proxyReachable: true,
+      internetReachable: true,
+      activeOrigin: discovered,
+    };
   }
 
-  // Fallback check against public web endpoint in case local dev proxy isn't running
+  // Check general public internet separately so UI can report if only PC proxy is unreachable
   const webController = new AbortController();
-  const webTimeout = setTimeout(() => webController.abort(), 3500);
+  const webTimeout = setTimeout(() => webController.abort(), 3000);
   try {
     const res = await fetch(`https://t.me/${STREAM_CONFIG.CHANNEL}`, {
       method: 'HEAD',
       signal: webController.signal,
     });
     clearTimeout(webTimeout);
-    return res.status > 0;
+    return {
+      proxyReachable: false,
+      internetReachable: res.status > 0,
+      activeOrigin: getProxyOrigin(),
+    };
   } catch {
     clearTimeout(webTimeout);
-    return false;
+    return {
+      proxyReachable: false,
+      internetReachable: false,
+      activeOrigin: getProxyOrigin(),
+    };
   }
+}
+
+export async function checkNetworkConnectivity() {
+  const status = await checkProxyConnectivity();
+  return status.proxyReachable || status.internetReachable;
 }
 
 // --- Persistent Offline Blog / Matn Text Save & Export ---

@@ -5,6 +5,7 @@ import { INITIAL_ACHIEVEMENTS, STUDENT_RANKS, getStudentRank } from '../data/ach
 import { checkTelegramChannelUpdates } from '../services/telegramSyncService';
 import {
   setCustomProxyOrigin as applyCustomProxyOrigin,
+  probeReachableProxyOrigin,
 } from '../config/streamConfig';
 import {
   getInstalledAppVersion,
@@ -25,6 +26,7 @@ import {
   loadPersistedAppState,
   savePersistedAppState,
   checkNetworkConnectivity,
+  checkProxyConnectivity,
 } from '../utils/offlineStorage';
 import {
   INITIAL_CATEGORIES,
@@ -387,22 +389,31 @@ export const AppProvider = ({ children }) => {
           delete next[lessonId];
           return next;
         });
-        const online = await checkNetworkConnectivity();
-        setIsOffline(!online);
+        const status = await checkProxyConnectivity();
+        setIsOffline(!status.proxyReachable && !status.internetReachable);
         if (!silent) {
-          Alert.alert(
-            online ? 'Download Failed' : 'Offline Mode',
-            online
-              ? 'Could not download this audio file right now. Please try again.'
-              : 'No internet/server connection detected. Connect once to download lessons for offline listening.'
-          );
+          if (!status.proxyReachable) {
+            Alert.alert(
+              language === 'am' ? 'የሰርቨር ግንኙነት የለም' : 'Media Server Unreachable',
+              `${
+                language === 'am'
+                  ? `የድምፅ ሰርቨሩን (${status.activeOrigin}) ማግኘት አልተቻለም።\n\nእባክዎ ስልክዎ እና ኮምፒውተሩ በተመሳሳይ Wi-Fi ወይም Hotspot ላይ መሆናቸውን ያረጋግጡ፣ ወይም More -> Sync & Setup -> Audio & PDF Server URL ውስጥ አድራሻውን ያስተካክሉ።`
+                  : `Could not reach media server (${status.activeOrigin}).\n\nConnect your phone to the same Wi-Fi/Hotspot as the PC running local_stream_proxy.py, or update the Server URL in More -> Sync & Setup.`
+              }`
+            );
+          } else {
+            Alert.alert(
+              'Download Failed',
+              err?.message || 'Could not download this audio file right now. Please try again.'
+            );
+          }
         }
         return false;
       } finally {
         activeDownloadsRef.current.delete(lessonId);
       }
     },
-    [downloadedIds, lessons, fatwas, deleteDownload]
+    [downloadedIds, lessons, fatwas, deleteDownload, language]
   );
 
   // Sequential queue for downloading an entire series cleanly
@@ -433,12 +444,12 @@ export const AppProvider = ({ children }) => {
           if (ok) {
             downloadedCount += 1;
           } else {
-            const online = await checkNetworkConnectivity();
-            if (!online) {
-              setIsOffline(true);
+            const status = await checkProxyConnectivity();
+            if (!status.proxyReachable) {
+              setIsOffline(!status.internetReachable);
               Alert.alert(
-                'Offline Mode',
-                'Series download paused because connection to the audio server was lost.'
+                language === 'am' ? 'የሰርቨር ግንኙነት ተቋርጧል' : 'Media Server Unreachable',
+                `Could not reach ${status.activeOrigin}. Check Wi-Fi/Hotspot or Server URL in More -> Sync & Setup.`
               );
               break;
             }
@@ -499,13 +510,13 @@ export const AppProvider = ({ children }) => {
       return true;
     } catch (err) {
       console.warn('PDF offline download failed:', err);
-      const online = await checkNetworkConnectivity();
-      setIsOffline(!online);
+      const status = await checkProxyConnectivity();
+      setIsOffline(!status.proxyReachable && !status.internetReachable);
       Alert.alert(
-        'PDF Download Failed',
-        online
-          ? 'Could not download this PDF right now.'
-          : 'You are currently offline. Connect to download this PDF book.'
+        !status.proxyReachable ? 'PDF Server Unreachable' : 'PDF Download Failed',
+        !status.proxyReachable
+          ? `Could not reach media server (${status.activeOrigin}). Connect to the same Wi-Fi/Hotspot as the PC or check Server URL in More -> Sync & Setup.`
+          : err?.message || 'Could not download this PDF right now.'
       );
       return false;
     } finally {
@@ -1184,12 +1195,14 @@ export const AppProvider = ({ children }) => {
     [appVersionInfo.repo, installPendingAppUpdate, language]
   );
 
-  // Immediate offline check + auto-sync on startup
+  // Immediate multi-host proxy discovery, offline check & auto-sync on startup
   const startupSyncDoneRef = React.useRef(false);
   useEffect(() => {
     if (startupSyncDoneRef.current) return;
     startupSyncDoneRef.current = true;
-    refreshNetworkStatus();
+    probeReachableProxyOrigin(2200).finally(() => {
+      refreshNetworkStatus();
+    });
     const timer = setTimeout(() => {
       syncWithTelegram(false);
     }, 3500);
