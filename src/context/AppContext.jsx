@@ -1218,7 +1218,13 @@ export const AppProvider = ({ children }) => {
     const timer = setTimeout(() => {
       syncWithTelegram(false);
     }, 3500);
-    return () => clearTimeout(timer);
+    const updateTimer = setTimeout(() => {
+      checkForAppUpdates(true);
+    }, 1800);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(updateTimer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

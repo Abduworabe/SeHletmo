@@ -12,6 +12,7 @@ import { PushNotificationToast } from './src/components/PushNotificationToast';
 import { AchievementToast } from './src/components/AchievementToast';
 import { AuthModal } from './src/components/AuthModal';
 import { ProfileModal } from './src/components/ProfileModal';
+import ForceUpdateModal from './src/components/ForceUpdateModal';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { DownloadsScreen } from './src/screens/DownloadsScreen';
@@ -57,6 +58,7 @@ const MainApp = () => {
       <OnboardingModal />
       <ProfileModal visible={isProfileVisible} onClose={() => setIsProfileVisible(false)} />
       <AuthModal />
+      <ForceUpdateModal />
     </SafeAreaView>
   );
 };
