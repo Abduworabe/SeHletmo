@@ -103,8 +103,10 @@ def update_media_config(cdn_url="", proxy_url=""):
 
 
 def upload_to_huggingface(export_dir, hf_repo, token):
+    # Use api.upload_file() — this routes through XET storage automatically (hf_xet 1.8.0)
+    # create_commit() + CommitOperationAdd bypasses XET and is rejected by HF for binary files.
     try:
-        from huggingface_hub import CommitOperationAdd, HfApi
+        from huggingface_hub import HfApi
     except ImportError:
         print("Install huggingface_hub first in .venv: .venv\\Scripts\\pip.exe install huggingface_hub")
         raise SystemExit(1)
@@ -134,66 +136,62 @@ def upload_to_huggingface(export_dir, hf_repo, token):
     except Exception:
         existing_files = set()
 
-    # Upload pdfs/ and tafsir/ first so essential books & Tafsir go live fastest, then audio/
+    # Upload pdfs/ first, then tafsir/, then audio/ (smallest → largest for rapid early progress)
     ordered_dirs = ["pdfs", "tafsir", "audio"]
     pending = []
     for sub in ordered_dirs:
         sub_path = os.path.join(export_dir, sub)
         if not os.path.isdir(sub_path):
             continue
-        for fname in sorted(os.listdir(sub_path)):
+        sub_entries = []
+        for fname in os.listdir(sub_path):
             fpath = os.path.join(sub_path, fname)
             if not os.path.isfile(fpath):
                 continue
             repo_rel = f"{sub}/{fname}"
             if repo_rel not in existing_files:
-                pending.append((fpath, repo_rel, os.path.getsize(fpath)))
+                sub_entries.append((fpath, repo_rel, os.path.getsize(fpath)))
+        sub_entries.sort(key=lambda item: (item[2], item[1]))
+        pending.extend(sub_entries)
 
-    print(f"Target dataset: {hf_repo} | already remote: {len(existing_files)} | remaining: {len(pending)}")
-    if not pending:
+    total = len(pending)
+    print(f"Target dataset: {hf_repo} | already remote: {len(existing_files)} | remaining: {total}")
+    if not total:
         print(f"All files already uploaded! Public CDN URL: {cdn_url}")
         return
 
-    batch = []
-    batch_bytes = 0
-    batch_num = 0
-    max_batch_files = 35
-    max_batch_bytes = 250 * 1024 * 1024
-
-    def flush_batch():
-        nonlocal batch, batch_bytes, batch_num
-        if not batch:
-            return
-        batch_num += 1
-        ops = [
-            CommitOperationAdd(path_in_repo=rel, path_or_fileobj=fp)
-            for fp, rel, _ in batch
-        ]
-        print(f"Uploading batch #{batch_num} ({len(ops)} files, {batch_bytes/1024/1024:.1f} MB)...", flush=True)
+    done = 0
+    errors = []
+    for fp, rel, sz in pending:
         for attempt in range(1, 4):
             try:
-                api.create_commit(
+                api.upload_file(
+                    path_or_fileobj=fp,
+                    path_in_repo=rel,
                     repo_id=hf_repo,
                     repo_type="dataset",
-                    operations=ops,
-                    commit_message=f"Upload SeHletmo media batch #{batch_num} ({len(ops)} files)",
+                    token=token,
                 )
+                done += 1
+                pct = done * 100 // total
+                mb = sz / 1024 / 1024
+                print(f"[{done}/{total} {pct}%] OK  {rel}  ({mb:.1f} MB)", flush=True)
                 break
             except Exception as exc:
                 if attempt >= 3:
-                    raise
-                print(f"Batch #{batch_num} attempt {attempt} failed ({exc}); retrying...", flush=True)
-        batch = []
-        batch_bytes = 0
+                    print(f"[{done}/{total}] FAILED {rel}: {exc}", flush=True)
+                    errors.append((rel, str(exc)))
+                    break
+                print(f"[{done}/{total}] retry {attempt} for {rel}: {exc}", flush=True)
+                import time; time.sleep(5 * attempt)
 
-    for fp, rel, sz in pending:
-        if batch and (len(batch) >= max_batch_files or batch_bytes + sz > max_batch_bytes):
-            flush_batch()
-        batch.append((fp, rel, sz))
-        batch_bytes += sz
-    flush_batch()
+    if errors:
+        print(f"\n{len(errors)} file(s) failed to upload:")
+        for rel, err in errors:
+            print(f"  FAIL: {rel}: {err}")
+        raise SystemExit(1)
 
-    print(f"SUCCESS! All {len(pending)} remaining files uploaded. Public 24/7 CDN URL: {cdn_url}")
+    print(f"\nSUCCESS! All {total} remaining files uploaded. Public 24/7 CDN URL: {cdn_url}")
 
 
 def main():

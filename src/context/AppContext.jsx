@@ -341,6 +341,33 @@ export const AppProvider = ({ children }) => {
     [lessons, fatwas]
   );
 
+  const showDownloadFallbackAlert = useCallback(
+    (item, status, err, isPdf = false) => {
+      const tgLink =
+        item?.telegram_url ||
+        (item?.telegram_msg_id ? `https://t.me/abdulham/${item.telegram_msg_id}` : 'https://t.me/abdulham');
+      const title = !status?.proxyReachable
+        ? language === 'am'
+          ? isPdf ? 'ቀጥታ PDF ማውረድ አልተቻለም' : 'ቀጥታ ሰርቨሩ አልተገኘም'
+          : isPdf ? 'PDF Server Offline' : 'Audio Server Offline'
+        : isPdf ? 'PDF Download Failed' : 'Download Failed';
+      const body = !status?.proxyReachable
+        ? language === 'am'
+          ? `የ${isPdf ? 'PDF ' : ''}ሰርቨሩ አሁን ዝግ ስለሆነ በቀጥታ ማውረድ አልተቻለም።\n\nይህንን ከቴሌግራም ቻናል (@abdulham) በቀጥታ መክፈት ይችላሉ።`
+          : `The ${isPdf ? 'PDF' : 'audio'} download server is currently offline or unreachable.\n\nYou can still open and download this directly from @abdulham on Telegram.`
+        : err?.message || `Could not download this ${isPdf ? 'PDF' : 'audio'} right now. You can also open it on @abdulham Telegram.`;
+
+      Alert.alert(title, body, [
+        { text: language === 'am' ? 'ዝጋ' : 'Close', style: 'cancel' },
+        {
+          text: language === 'am' ? 'Telegram ላይ ክፈት' : 'Open in Telegram',
+          onPress: () => Linking.openURL(tgLink).catch(() => { }),
+        },
+      ]);
+    },
+    [language]
+  );
+
   const startDownload = useCallback(
     async (lessonId, { silent = false } = {}) => {
       if (downloadedIds.has(lessonId)) {
@@ -393,38 +420,14 @@ export const AppProvider = ({ children }) => {
         const status = await checkProxyConnectivity();
         setIsOffline(!status.proxyReachable && !status.internetReachable);
         if (!silent) {
-          if (!status.proxyReachable) {
-            const tgLink =
-              targetItem.telegram_url ||
-              (targetItem.telegram_msg_id
-                ? `https://t.me/abdulham/${targetItem.telegram_msg_id}`
-                : 'https://t.me/abdulham');
-            Alert.alert(
-              language === 'am' ? 'ቀጥታ ሰርቨሩ አልተገኘም' : 'Audio Server Offline',
-              language === 'am'
-                ? 'የድምፅ ሰርቨሩ አሁን ዝግ ስለሆነ በቀጥታ ማውረድ አልተቻለም።\n\nይህንን ደርስ ከሸይኽ ዐብዱልሐሚድ ቴሌግራም ቻናል (@abdulham) በቀጥታ መክፈት ይችላሉ፣ ወይም More -> Sync & Setup ውስጥ የሰርቨር አድራሻ ያስገቡ።'
-                : 'The audio download server is currently offline or unreachable from your network.\n\nYou can still open and listen to this lesson directly on @abdulham Telegram, or update Server URL in More -> Sync & Setup.',
-              [
-                { text: language === 'am' ? 'ዝጋ' : 'Close', style: 'cancel' },
-                {
-                  text: language === 'am' ? 'Telegram ላይ ክፈት' : 'Open in Telegram',
-                  onPress: () => Linking.openURL(tgLink).catch(() => { }),
-                },
-              ]
-            );
-          } else {
-            Alert.alert(
-              'Download Failed',
-              err?.message || 'Could not download this audio file right now. Please try again.'
-            );
-          }
+          showDownloadFallbackAlert(targetItem, status, err, false);
         }
         return false;
       } finally {
         activeDownloadsRef.current.delete(lessonId);
       }
     },
-    [downloadedIds, lessons, fatwas, deleteDownload, language]
+    [downloadedIds, lessons, fatwas, deleteDownload, showDownloadFallbackAlert]
   );
 
   // Sequential queue for downloading an entire series cleanly
@@ -523,31 +526,7 @@ export const AppProvider = ({ children }) => {
       console.warn('PDF offline download failed:', err);
       const status = await checkProxyConnectivity();
       setIsOffline(!status.proxyReachable && !status.internetReachable);
-      if (!status.proxyReachable) {
-        const tgLink =
-          pdfItem?.telegram_url ||
-          (pdfItem?.telegram_msg_id
-            ? `https://t.me/abdulham/${pdfItem.telegram_msg_id}`
-            : 'https://t.me/abdulham');
-        Alert.alert(
-          language === 'am' ? 'ቀጥታ PDF ማውረድ አልተቻለም' : 'PDF Server Offline',
-          language === 'am'
-            ? 'የPDF ሰርቨሩ አሁን ዝግ ስለሆነ በቀጥታ ማውረድ አልተቻለም።\n\nይህንን ኪታብ ከቴሌግራም ቻናል (@abdulham) በቀጥታ መክፈት ይችላሉ።'
-            : 'The PDF download server is currently offline or unreachable from your network.\n\nYou can still open and download this book directly from @abdulham on Telegram.',
-          [
-            { text: language === 'am' ? 'ዝጋ' : 'Close', style: 'cancel' },
-            {
-              text: language === 'am' ? 'Telegram ላይ ክፈት' : 'Open in Telegram',
-              onPress: () => Linking.openURL(tgLink).catch(() => { }),
-            },
-          ]
-        );
-      } else {
-        Alert.alert(
-          'PDF Download Failed',
-          err?.message || 'Could not download this PDF right now.'
-        );
-      }
+      showDownloadFallbackAlert(pdfItem, status, err, true);
       return false;
     } finally {
       setDownloadingPdfUrls((prev) => {
@@ -556,7 +535,7 @@ export const AppProvider = ({ children }) => {
         return next;
       });
     }
-  }, [language]);
+  }, [showDownloadFallbackAlert]);
 
   const removeOfflinePdf = useCallback((pdfUrl, title = '') => {
     deleteOfflinePdfFile(pdfUrl, title);
