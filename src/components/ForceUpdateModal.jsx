@@ -49,8 +49,10 @@ export default function ForceUpdateModal() {
   const { appUpdateInfo, apkDownloadProgress, installPendingAppUpdate, theme, language, isRTL } =
     useApp();
   const { width, isSmallPhone } = useResponsiveLayout();
+  const [dismissed, setDismissed] = React.useState(false);
 
-  const visible = Boolean(appUpdateInfo?.hasUpdate && appUpdateInfo?.apkUrl);
+  const isForced = Boolean(appUpdateInfo?.isForced);
+  const visible = Boolean(appUpdateInfo?.hasUpdate && appUpdateInfo?.apkUrl && (isForced || !dismissed));
   if (!visible) return null;
 
   const isDark = theme === 'dark';
@@ -140,6 +142,18 @@ export default function ForceUpdateModal() {
               {copy.openBrowser}
             </Text>
           </TouchableOpacity>
+
+          {!isForced && (
+            <TouchableOpacity
+              style={styles.laterBtn}
+              onPress={() => setDismissed(true)}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.laterBtnText, isDark && styles.subtextDark]}>
+                {language === 'am' ? 'በኋላ (Later)' : language === 'ar' ? 'لاحقاً' : 'Later'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     </Modal>
@@ -292,5 +306,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#64748B',
     textDecorationLine: 'underline',
+  },
+  laterBtn: {
+    marginTop: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+  },
+  laterBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0D9488',
   },
 });

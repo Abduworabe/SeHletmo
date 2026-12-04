@@ -8,6 +8,7 @@ export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO}`;
 export const GITHUB_RELEASES_PAGE = `${GITHUB_REPO_URL}/releases`;
 export const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 export const GITHUB_RAW_APP_JSON = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/app.json`;
+const GITHUB_RAW_MEDIA_CONFIG = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/media_config.json`;
 
 /**
  * Returns version metadata embedded in the installed app bundle.
@@ -68,7 +69,7 @@ async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 8000) {
   }
 }
 
-function parseReleaseMetadata(release, rawManifest) {
+function parseReleaseMetadata(release, rawManifest, mediaCfg = null) {
   const installed = getInstalledAppVersion();
   const body = String(release?.body || '');
   const tagName = String(release?.tag_name || '');
@@ -96,6 +97,8 @@ function parseReleaseMetadata(release, rawManifest) {
 
   const hasNewerVersion =
     compareSemver(remoteVersion, installed.version) > 0 || remoteVersionCode > installed.versionCode;
+  const minReq = mediaCfg?.minRequiredVersion ? String(mediaCfg.minRequiredVersion) : '';
+  const isForced = minReq ? compareSemver(minReq, installed.version) > 0 : false;
 
   return {
     installedVersion: installed.version,
@@ -103,6 +106,7 @@ function parseReleaseMetadata(release, rawManifest) {
     remoteVersion,
     remoteVersionCode,
     hasUpdate: hasNewerVersion,
+    isForced,
     tagName: tagName || null,
     releaseName: release?.name || null,
     releasePageUrl: release?.html_url || GITHUB_RELEASES_PAGE,
@@ -120,18 +124,19 @@ function parseReleaseMetadata(release, rawManifest) {
  */
 export async function checkGitHubAppUpdate() {
   const ts = Date.now();
-  const [releaseRes, rawManifestRes] = await Promise.all([
+  const [releaseRes, rawManifestRes, mediaCfgRes] = await Promise.all([
     fetchJsonWithTimeout(`${GITHUB_LATEST_RELEASE_API}?t=${ts}`, {
       headers: { Accept: 'application/vnd.github+json' },
     }),
     fetchJsonWithTimeout(`${GITHUB_RAW_APP_JSON}?t=${ts}`),
+    fetchJsonWithTimeout(`${GITHUB_RAW_MEDIA_CONFIG}?t=${ts}`),
   ]);
 
   if (!releaseRes.ok && !rawManifestRes.ok) {
     throw new Error('Could not reach GitHub repository right now.');
   }
 
-  const parsed = parseReleaseMetadata(releaseRes.data, rawManifestRes.data);
+  const parsed = parseReleaseMetadata(releaseRes.data, rawManifestRes.data, mediaCfgRes.data);
   return {
     ...parsed,
     checkedAt: new Date().toISOString(),
