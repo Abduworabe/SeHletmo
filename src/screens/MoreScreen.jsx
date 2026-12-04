@@ -374,21 +374,21 @@ export const MoreScreen = ({ onOpenProfile }) => {
               <View style={{ flex: 1 }}>
                 <Text style={[styles.rowLabel, isDark && styles.textLight]}>
                   {language === 'ar'
-                    ? 'تحديث التطبيق (GitHub APK)'
+                    ? 'تحديث التطبيق'
                     : language === 'am'
-                      ? 'የመተግበሪያ ማሻሻያ (GitHub APK)'
-                      : 'App Updates (GitHub APK)'}
+                      ? 'የመተግበሪያ ማሻሻያ'
+                      : 'App Updates'}
                 </Text>
                 <Text style={[styles.actionSub, isDark && styles.textMutedDark]}>
                   {apkDownloadProgress !== null
-                    ? `${language === 'am' ? 'APK በመውረድ ላይ' : 'Downloading APK'}: ${apkDownloadProgress}%`
+                    ? `${language === 'am' ? 'ማሻሻያ በመውረድ ላይ' : 'Downloading Update'}: ${apkDownloadProgress}%`
                     : isCheckingAppUpdate
                       ? language === 'am'
-                        ? 'GitHub ላይ አዲስ APK በመፈለግ ላይ...'
-                        : 'Checking Abduworabe/SeHletmo...'
+                        ? 'አዲስ ማሻሻያ በመፈለግ ላይ...'
+                        : 'Checking for updates...'
                       : appUpdateInfo?.hasUpdate
                         ? `v${appUpdateInfo.remoteVersion} ${language === 'am' ? 'ዝግጁ ነው!' : 'available!'}`
-                        : `${language === 'am' ? 'አሁን ያለው' : 'Current'}: v${appVersionInfo?.version || '1.0.0'} • ${appVersionInfo?.repo || 'Abduworabe/SeHletmo'}`}
+                        : `${language === 'am' ? 'አሁን ያለው' : 'Current'}: v${appVersionInfo?.version || '1.0.0'}${isCurrentUserAdmin && appVersionInfo?.repo ? ` • ${appVersionInfo.repo}` : ''}`}
                 </Text>
               </View>
             </View>
@@ -414,62 +414,66 @@ export const MoreScreen = ({ onOpenProfile }) => {
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity
-            style={[styles.actionRow, styles.borderTop, isDark && styles.borderDark, isRTL && styles.rtlRow]}
-            onPress={toggleProxyEditor}
-          >
-            <View style={[styles.rowLeft, isRTL && styles.rtlRow]}>
-              <Ionicons name="server-outline" size={20} color="#0D9488" />
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.rowLabel, isDark && styles.textLight]}>
-                  {language === 'ar'
-                    ? 'عنوان خادم البث'
-                    : language === 'am'
-                      ? 'የድምፅ እና PDF ሰርቨር አድራሻ'
-                      : 'Audio & PDF Server URL'}
-                </Text>
-                <Text style={[styles.actionSub, isDark && styles.textMutedDark]} numberOfLines={1}>
-                  {customProxyOrigin || `Auto (${getProxyOrigin()})`}
-                </Text>
-              </View>
-            </View>
-            <Ionicons name={isProxyEditorOpen ? 'chevron-up' : 'chevron-down'} size={18} color="#94A3B8" />
-          </TouchableOpacity>
-
-          {isProxyEditorOpen && (
-            <View style={[styles.proxyEditorWrap, isDark && styles.borderDark]}>
-              <TextInput
-                style={[styles.proxyInput, isDark && styles.proxyInputDark]}
-                value={proxyInput}
-                onChangeText={setProxyInput}
-                placeholder="http://192.168.137.1:8000"
-                placeholderTextColor="#94A3B8"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <View style={styles.proxyPresetRow}>
-                {DEFAULT_PROXY_PRESETS.map((preset) => (
-                  <TouchableOpacity
-                    key={preset.id}
-                    style={[styles.proxyChip, isDark && styles.proxyChipDark]}
-                    onPress={() => handleSaveProxyOrigin(preset.origin)}
-                  >
-                    <Text style={styles.proxyChipText}>{preset.label}</Text>
-                  </TouchableOpacity>
-                ))}
-                <TouchableOpacity
-                  style={[styles.proxyChip, isDark && styles.proxyChipDark]}
-                  onPress={() => handleSaveProxyOrigin('')}
-                >
-                  <Text style={styles.proxyChipText}>Auto</Text>
-                </TouchableOpacity>
-              </View>
-              <TouchableOpacity style={styles.proxySaveBtn} onPress={() => handleSaveProxyOrigin()}>
-                <Text style={styles.proxySaveText}>
-                  {language === 'ar' ? 'حفظ العنوان' : language === 'am' ? 'አስቀምጥ (Save URL)' : 'Save Server URL'}
-                </Text>
+          {isCurrentUserAdmin && (
+            <>
+              <TouchableOpacity
+                style={[styles.actionRow, styles.borderTop, isDark && styles.borderDark, isRTL && styles.rtlRow]}
+                onPress={toggleProxyEditor}
+              >
+                <View style={[styles.rowLeft, isRTL && styles.rtlRow]}>
+                  <Ionicons name="server-outline" size={20} color="#0D9488" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.rowLabel, isDark && styles.textLight]}>
+                      {language === 'ar'
+                        ? 'عنوان خادم البث'
+                        : language === 'am'
+                          ? 'የድምፅ እና PDF ሰርቨር አድራሻ'
+                          : 'Audio & PDF Server URL'}
+                    </Text>
+                    <Text style={[styles.actionSub, isDark && styles.textMutedDark]} numberOfLines={1}>
+                      {customProxyOrigin || `Auto (${getProxyOrigin()})`}
+                    </Text>
+                  </View>
+                </View>
+                <Ionicons name={isProxyEditorOpen ? 'chevron-up' : 'chevron-down'} size={18} color="#94A3B8" />
               </TouchableOpacity>
-            </View>
+
+              {isProxyEditorOpen && (
+                <View style={[styles.proxyEditorWrap, isDark && styles.borderDark]}>
+                  <TextInput
+                    style={[styles.proxyInput, isDark && styles.proxyInputDark]}
+                    value={proxyInput}
+                    onChangeText={setProxyInput}
+                    placeholder="http://192.168.137.1:8000"
+                    placeholderTextColor="#94A3B8"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                  <View style={styles.proxyPresetRow}>
+                    {DEFAULT_PROXY_PRESETS.map((preset) => (
+                      <TouchableOpacity
+                        key={preset.id}
+                        style={[styles.proxyChip, isDark && styles.proxyChipDark]}
+                        onPress={() => handleSaveProxyOrigin(preset.origin)}
+                      >
+                        <Text style={styles.proxyChipText}>{preset.label}</Text>
+                      </TouchableOpacity>
+                    ))}
+                    <TouchableOpacity
+                      style={[styles.proxyChip, isDark && styles.proxyChipDark]}
+                      onPress={() => handleSaveProxyOrigin('')}
+                    >
+                      <Text style={styles.proxyChipText}>Auto</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <TouchableOpacity style={styles.proxySaveBtn} onPress={() => handleSaveProxyOrigin()}>
+                    <Text style={styles.proxySaveText}>
+                      {language === 'ar' ? 'حفظ العنوان' : language === 'am' ? 'አስቀምጥ (Save URL)' : 'Save Server URL'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </>
           )}
 
           <TouchableOpacity
@@ -612,25 +616,27 @@ export const MoreScreen = ({ onOpenProfile }) => {
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.infoRow, styles.borderTop, isDark && styles.borderDark, isRTL && styles.rtlRow]}
-            onPress={() => Linking.openURL(GITHUB_RELEASES_PAGE).catch(() => { })}
-          >
-            <Text style={[styles.rowLabel, isDark && styles.textLight]}>
-              {language === 'ar' ? 'مستودع التحديثات' : language === 'am' ? 'GitHub ማሻሻያ (Releases)' : 'GitHub Updates'}
-            </Text>
-            <Text style={[styles.infoValue, { color: '#0D9488' }]}>
-              {appVersionInfo?.repo || 'Abduworabe/SeHletmo'}
-            </Text>
-          </TouchableOpacity>
+          {isCurrentUserAdmin && (
+            <TouchableOpacity
+              style={[styles.infoRow, styles.borderTop, isDark && styles.borderDark, isRTL && styles.rtlRow]}
+              onPress={() => Linking.openURL(GITHUB_RELEASES_PAGE).catch(() => { })}
+            >
+              <Text style={[styles.rowLabel, isDark && styles.textLight]}>
+                {language === 'ar' ? 'مستودع التحديثات' : language === 'am' ? 'GitHub ማሻሻያ (Releases)' : 'GitHub Updates'}
+              </Text>
+              <Text style={[styles.infoValue, { color: '#0D9488' }]}>
+                {appVersionInfo?.repo || 'Abduworabe/SeHletmo'}
+              </Text>
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity
             style={[styles.infoRow, styles.borderTop, isDark && styles.borderDark, isRTL && styles.rtlRow]}
-            onPress={() => Linking.openURL(SHEIKH_INFO.telegram_url || 'https://t.me/abdulham').catch(() => { })}
+            onPress={() => Linking.openURL('https://t.me/Abdu_1_dev').catch(() => { })}
           >
             <Text style={[styles.rowLabel, isDark && styles.textLight]}>{t.contact}</Text>
             <Text style={[styles.infoValue, { color: '#0D9488' }]}>
-              {SHEIKH_INFO.telegram_channel || '@abdulham'}
+              @Abdu_1_dev
             </Text>
           </TouchableOpacity>
 

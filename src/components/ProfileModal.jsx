@@ -923,6 +923,15 @@ export const ProfileModal = ({ visible, onClose }) => {
                 <Text style={[styles.seriesProgCount, isDark && styles.textMutedDark, { marginTop: 4, marginBottom: 10 }]}>
                   Developer & Support: Abdilkerim Juhar (AI Engineer)
                 </Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+                  <TouchableOpacity
+                    style={[styles.loginCtaBtn, { flex: 1 }]}
+                    onPress={() => Linking.openURL('https://t.me/Abdu_1_dev').catch(() => { })}
+                  >
+                    <Ionicons name="paper-plane-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.loginCtaText}>Telegram @Abdu_1_dev</Text>
+                  </TouchableOpacity>
+                </View>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <TouchableOpacity
                     style={[styles.loginCtaBtn, { flex: 1 }]}
