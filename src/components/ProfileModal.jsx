@@ -11,6 +11,7 @@ import {
   TextInput,
   Switch,
   Linking,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
@@ -51,6 +52,7 @@ export const ProfileModal = ({ visible, onClose }) => {
     deleteCustomGoal,
     studyReminders,
     updateStudyReminder,
+    changeUserPassword,
   } = useApp();
 
   const isDark = theme === 'dark';
@@ -58,6 +60,10 @@ export const ProfileModal = ({ visible, onClose }) => {
   const [showCertificate, setShowCertificate] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [draftName, setDraftName] = useState(user?.name || '');
+  const [showChangePass, setShowChangePass] = useState(false);
+  const [currPassInput, setCurrPassInput] = useState('');
+  const [newPassInput, setNewPassInput] = useState('');
+  const [confirmPassInput, setConfirmPassInput] = useState('');
   const [showAllGoals, setShowAllGoals] = useState(false);
   const [isAddingGoal, setIsAddingGoal] = useState(false);
   const [newGoalTitle, setNewGoalTitle] = useState('');
@@ -311,6 +317,82 @@ export const ProfileModal = ({ visible, onClose }) => {
                     {language === 'ar' ? 'تسجيل الخروج' : 'ውጣ (Sign Out)'}
                   </Text>
                 </TouchableOpacity>
+              </View>
+            )}
+
+            {user.isLoggedIn && (
+              <View style={{ marginTop: 10 }}>
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6 }}
+                  onPress={() => setShowChangePass((p) => !p)}
+                >
+                  <Ionicons name="key-outline" size={15} color="#0D9488" />
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#0D9488' }}>
+                    {language === 'am' ? 'የይለፍ ቃል ቀይር (Change Password)' : language === 'ar' ? 'تغيير كلمة المرور' : 'Change Password'}
+                  </Text>
+                </TouchableOpacity>
+
+                {showChangePass && (
+                  <View style={{ gap: 8, marginTop: 6 }}>
+                    <TextInput
+                      style={[
+                        styles.editNameInput,
+                        isDark && styles.textLight,
+                        { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
+                      ]}
+                      value={currPassInput}
+                      onChangeText={setCurrPassInput}
+                      placeholder={language === 'am' ? 'የአሁኑ የይለፍ ቃል' : 'Current Password'}
+                      placeholderTextColor="#94A3B8"
+                      secureTextEntry
+                    />
+                    <TextInput
+                      style={[
+                        styles.editNameInput,
+                        isDark && styles.textLight,
+                        { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
+                      ]}
+                      value={newPassInput}
+                      onChangeText={setNewPassInput}
+                      placeholder={language === 'am' ? 'አዲስ የይለፍ ቃል (ቢያንስ 6 ፊደል)' : 'New Password (min 6 chars)'}
+                      placeholderTextColor="#94A3B8"
+                      secureTextEntry
+                    />
+                    <TextInput
+                      style={[
+                        styles.editNameInput,
+                        isDark && styles.textLight,
+                        { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
+                      ]}
+                      value={confirmPassInput}
+                      onChangeText={setConfirmPassInput}
+                      placeholder={language === 'am' ? 'አዲሱን የይለፍ ቃል ያረጋግጡ' : 'Confirm New Password'}
+                      placeholderTextColor="#94A3B8"
+                      secureTextEntry
+                    />
+                    <TouchableOpacity
+                      style={[styles.loginCtaBtn, { paddingVertical: 9 }]}
+                      onPress={async () => {
+                        if (newPassInput !== confirmPassInput) {
+                          Alert.alert('Mismatch', 'New password and confirmation do not match.');
+                          return;
+                        }
+                        const res = await changeUserPassword(currPassInput, newPassInput);
+                        if (res?.ok) {
+                          setCurrPassInput('');
+                          setNewPassInput('');
+                          setConfirmPassInput('');
+                          setShowChangePass(false);
+                          Alert.alert('Success', 'Your password has been updated.');
+                        } else {
+                          Alert.alert('Error', res?.error || 'Could not update password.');
+                        }
+                      }}
+                    >
+                      <Text style={styles.loginCtaText}>Save New Password</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
             )}
           </View>

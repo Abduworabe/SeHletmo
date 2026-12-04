@@ -421,6 +421,54 @@ export async function resetOfflineAccountPassword({ email, verifyText, newPasswo
   return { ok: true };
 }
 
+export async function changeOfflineAccountPassword({ userId, currentPassword, newPassword }) {
+  const rawCurr = String(currentPassword || '');
+  const rawNew = String(newPassword || '');
+  if (!userId || userId === 'usr_guest') {
+    return { ok: false, error: 'Please sign in to an account first.' };
+  }
+  if (rawNew.length < 6) {
+    return { ok: false, error: 'New password must be at least 6 characters.' };
+  }
+
+  const accounts = loadAccountsRegistry();
+  const idx = accounts.findIndex((acc) => acc.id === userId);
+  if (idx === -1) {
+    return { ok: false, error: 'Account not found.' };
+  }
+
+  const target = accounts[idx];
+  const currHash = hashPasswordWithSalt(rawCurr, target.salt);
+  if (currHash !== target.passwordHash) {
+    return { ok: false, error: 'Current password is incorrect.' };
+  }
+
+  const newSalt = generateSalt();
+  const newHash = hashPasswordWithSalt(rawNew, newSalt);
+  const updated = [...accounts];
+  updated[idx] = { ...target, salt: newSalt, passwordHash: newHash };
+  await saveAccountsRegistry(updated);
+  return { ok: true };
+}
+
+export async function adminSetAccountPassword({ userId, newPassword }) {
+  const rawNew = String(newPassword || '');
+  if (rawNew.length < 6) {
+    return { ok: false, error: 'Password must be at least 6 characters.' };
+  }
+  const accounts = loadAccountsRegistry();
+  const idx = accounts.findIndex((acc) => acc.id === userId);
+  if (idx === -1) {
+    return { ok: false, error: 'Account not found.' };
+  }
+  const newSalt = generateSalt();
+  const newHash = hashPasswordWithSalt(rawNew, newSalt);
+  const updated = [...accounts];
+  updated[idx] = { ...accounts[idx], salt: newSalt, passwordHash: newHash };
+  await saveAccountsRegistry(updated);
+  return { ok: true };
+}
+
 export async function updateOfflineAccountData(userId, { userUpdates = null, progress = null } = {}) {
   if (!userId || userId === 'usr_guest') return;
   const accounts = loadAccountsRegistry();

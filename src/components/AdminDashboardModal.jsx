@@ -61,6 +61,8 @@ export const AdminDashboardModal = () => {
     adminAuthorizedList,
     adminGrantAccess,
     adminRevokeAccess,
+    adminPasscode,
+    adminChangePasscode,
     buildAdminCatalogPayload,
     syncWithTelegram,
   } = useApp();
@@ -104,6 +106,8 @@ export const AdminDashboardModal = () => {
   const [pdfUrl, setPdfUrl] = useState('');
   const [pdfLinkSeriesId, setPdfLinkSeriesId] = useState('');
   const [newAdminInput, setNewAdminInput] = useState('');
+  const [currAdminPin, setCurrAdminPin] = useState('');
+  const [newAdminPin, setNewAdminPin] = useState('');
 
   const registeredUsers = useMemo(() => {
     void usersRefreshTick;
@@ -169,13 +173,13 @@ export const AdminDashboardModal = () => {
   if (!isAdminDashboardVisible) return null;
 
   const handleUnlock = () => {
-    if (pinInput.trim() === ADMIN_PASSCODE) {
+    if (pinInput.trim() === (adminPasscode || ADMIN_PASSCODE)) {
       setUnlocked(true);
       setPinInput('');
     } else {
       Alert.alert(
         language === 'am' ? 'የተሳሳተ ኮድ' : 'Invalid Passcode',
-        language === 'am' ? 'ትክክለኛውን የአድሚን ኮድ ያስገቡ (2026)' : 'Please enter the admin passcode (default: 2026).'
+        language === 'am' ? 'ትክክለኛውን የአድሚን ኮድ ያስገቡ' : 'Please enter the admin passcode.'
       );
     }
   };
@@ -1030,6 +1034,44 @@ export const AdminDashboardModal = () => {
 
               {activeTab === 'users' && (
                 <>
+                  <View style={[styles.card, isDark && styles.cardDark]}>
+                    <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
+                      Change Admin Passcode
+                    </Text>
+                    <TextInput
+                      style={[styles.input, isDark && styles.inputDark]}
+                      value={currAdminPin}
+                      onChangeText={setCurrAdminPin}
+                      placeholder="Current Admin Passcode"
+                      placeholderTextColor="#94A3B8"
+                      secureTextEntry
+                    />
+                    <TextInput
+                      style={[styles.input, isDark && styles.inputDark]}
+                      value={newAdminPin}
+                      onChangeText={setNewAdminPin}
+                      placeholder="New Admin Passcode (min 4 chars)"
+                      placeholderTextColor="#94A3B8"
+                      secureTextEntry
+                    />
+                    <TouchableOpacity
+                      style={styles.primaryBtn}
+                      onPress={() => {
+                        const res = adminChangePasscode(currAdminPin, newAdminPin);
+                        if (res?.ok) {
+                          setCurrAdminPin('');
+                          setNewAdminPin('');
+                          Alert.alert('Passcode Updated', 'Your Admin passcode has been changed.');
+                        } else {
+                          Alert.alert('Error', res?.error || 'Could not change passcode.');
+                        }
+                      }}
+                    >
+                      <Ionicons name="key-outline" size={18} color="#FFFFFF" />
+                      <Text style={styles.primaryBtnText}>Save New Admin Passcode</Text>
+                    </TouchableOpacity>
+                  </View>
+
                   <View style={[styles.card, isDark && styles.cardDark]}>
                     <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
                       Admin Access Control (Owner Only)

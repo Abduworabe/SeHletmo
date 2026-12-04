@@ -53,6 +53,8 @@ import {
   loadAccountsRegistry,
   saveAccountsRegistry,
   sanitizePublicUser,
+  changeOfflineAccountPassword,
+  adminSetAccountPassword,
 } from '../utils/offlineAuth';
 
 const AppContext = createContext(null);
@@ -145,6 +147,7 @@ export const AppProvider = ({ children }) => {
       : ['abdilkerimjuhar@gmail.com', '0982580952']
   );
   const [isSuperAdminMode, setIsSuperAdminMode] = useState(Boolean(saved.isSuperAdminMode));
+  const [adminPasscode, setAdminPasscode] = useState(String(saved.adminPasscode || '2026'));
   const [isAdminDashboardVisible, setIsAdminDashboardVisible] = useState(false);
   const [isUserDashboardVisible, setIsUserDashboardVisible] = useState(false);
 
@@ -351,6 +354,7 @@ export const AppProvider = ({ children }) => {
         adminGithubToken,
         adminAuthorizedList,
         isSuperAdminMode,
+        adminPasscode,
         customGoals,
         studyReminders,
       });
@@ -392,6 +396,7 @@ export const AppProvider = ({ children }) => {
     adminGithubToken,
     adminAuthorizedList,
     isSuperAdminMode,
+    adminPasscode,
     customGoals,
     studyReminders,
   ]);
@@ -1791,6 +1796,36 @@ export const AppProvider = ({ children }) => {
     );
   }, [isSuperAdminMode, user, adminAuthorizedList]);
 
+  const changeUserPassword = useCallback(
+    async (currentPassword, newPassword) => {
+      return await changeOfflineAccountPassword({
+        userId: userRef.current?.id,
+        currentPassword,
+        newPassword,
+      });
+    },
+    []
+  );
+
+  const adminChangePasscode = useCallback(
+    (currentCode, nextCode) => {
+      if (String(currentCode || '').trim() !== adminPasscode) {
+        return { ok: false, error: 'Current admin passcode is incorrect.' };
+      }
+      const cleanNext = String(nextCode || '').trim();
+      if (cleanNext.length < 4) {
+        return { ok: false, error: 'New passcode must be at least 4 characters.' };
+      }
+      setAdminPasscode(cleanNext);
+      return { ok: true };
+    },
+    [adminPasscode]
+  );
+
+  const adminResetUserPassword = useCallback(async (userId, newPassword) => {
+    return await adminSetAccountPassword({ userId, newPassword });
+  }, []);
+
   const adminGrantAccess = useCallback((identifier) => {
     const clean = String(identifier || '').trim().toLowerCase();
     if (!clean) return;
@@ -1940,6 +1975,10 @@ export const AppProvider = ({ children }) => {
     isCurrentUserAdmin,
     isSuperAdminMode,
     setIsSuperAdminMode,
+    adminPasscode,
+    adminChangePasscode,
+    changeUserPassword,
+    adminResetUserPassword,
     adminAuthorizedList,
     adminGrantAccess,
     adminRevokeAccess,
