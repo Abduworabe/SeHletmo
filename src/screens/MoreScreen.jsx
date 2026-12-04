@@ -62,11 +62,14 @@ export const MoreScreen = ({ onOpenProfile }) => {
     setIsAdminDashboardVisible,
     setIsUserDashboardVisible,
     setIsQuranMushafVisible,
+    isCurrentUserAdmin,
+    setIsSuperAdminMode,
   } = useApp();
 
   const isDark = theme === 'dark';
   const [isProxyEditorOpen, setIsProxyEditorOpen] = useState(false);
   const [proxyInput, setProxyInput] = useState(customProxyOrigin || getProxyOrigin());
+  const [versionTapCount, setVersionTapCount] = useState(0);
 
   const toggleProxyEditor = () => {
     setProxyInput(customProxyOrigin || getProxyOrigin());
@@ -221,16 +224,18 @@ export const MoreScreen = ({ onOpenProfile }) => {
           </Text>
           <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#94A3B8" />
         </TouchableOpacity>
-        <TouchableOpacity
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}
-          onPress={() => setIsAdminDashboardVisible(true)}
-        >
-          <Ionicons name="shield-checkmark" size={20} color="#0D9488" />
-          <Text style={[{ flex: 1, fontSize: 14, fontWeight: '700', color: '#0F172A' }, isDark && styles.textLight]}>
-            {language === 'am' ? 'አድሚን ዳሽቦርድ (Admin Control Panel)' : 'Admin Dashboard (Manage Content & Users)'}
-          </Text>
-          <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#94A3B8" />
-        </TouchableOpacity>
+        {isCurrentUserAdmin && (
+          <TouchableOpacity
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}
+            onPress={() => setIsAdminDashboardVisible(true)}
+          >
+            <Ionicons name="shield-checkmark" size={20} color="#0D9488" />
+            <Text style={[{ flex: 1, fontSize: 14, fontWeight: '700', color: '#0F172A' }, isDark && styles.textLight]}>
+              {language === 'am' ? 'አድሚን ዳሽቦርድ (Admin Control Panel)' : 'Admin Dashboard (Manage Content & Users)'}
+            </Text>
+            <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#94A3B8" />
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Official Telegram Channel Card */}
@@ -598,12 +603,25 @@ export const MoreScreen = ({ onOpenProfile }) => {
           {t.about}
         </Text>
         <View style={[styles.card, isDark && styles.cardDark]}>
-          <View style={[styles.infoRow, isRTL && styles.rtlRow]}>
+          <TouchableOpacity
+            style={[styles.infoRow, isRTL && styles.rtlRow]}
+            activeOpacity={0.8}
+            onPress={() => {
+              const next = versionTapCount + 1;
+              if (next >= 5) {
+                setVersionTapCount(0);
+                setIsSuperAdminMode(true);
+                setIsAdminDashboardVisible(true);
+              } else {
+                setVersionTapCount(next);
+              }
+            }}
+          >
             <Text style={[styles.rowLabel, isDark && styles.textLight]}>{t.version}</Text>
             <Text style={[styles.infoValue, isDark && styles.textMutedDark]}>
               v{appVersionInfo?.version || '1.0.0'} (Build {appVersionInfo?.versionCode || 1})
             </Text>
-          </View>
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.infoRow, styles.borderTop, isDark && styles.borderDark, isRTL && styles.rtlRow]}

@@ -24,12 +24,12 @@ const HELP_ITEMS = [
   {
     q: 'How do I save audio outside the app to my phone?',
     q_am: 'ድምፁን ከመተግበሪያው ውጭ ወደ ስልኬ ማውረድ እችላለሁ?',
-    a: 'Open the audio player or Downloads tab and tap the Share/Save Audio button to save to Files/Downloads or share via Telegram.',
+    a: 'Open the audio player or Downloads tab and tap the Share/Save Audio button to save to Files/Downloads or share.',
   },
   {
-    q: 'How does Quran Mushaf Hifz (Hide Ayah) mode work?',
-    q_am: 'የቁርኣን ሙስሐፍ Hifz (መሸምደጃ) እንዴት ይሰራል?',
-    a: 'Inside Quran Mushaf, enable Hifz Mode to blur Arabic verses. Tap any verse to reveal and check your memorization!',
+    q: 'How does Quran Mushaf Hifz & Page-by-Page mode work?',
+    q_am: 'የቁርኣን ሙስሐፍ Hifz እና ገጽ-በ-ገጽ ንባብ እንዴት ይሰራል?',
+    a: 'Inside Quran Mushaf, switch between Traditional Page-by-Page (1–604) or Surah Mode, and toggle Hifz Mode to blur/reveal verses while memorizing.',
   },
   {
     q: 'How do new ongoing lessons appear?',
@@ -428,9 +428,12 @@ export const UserDashboardModal = () => {
             })}
           </View>
 
-          {/* Help Center */}
+          {/* Help Center (Developer Direct Support Only) */}
           <View style={[styles.card, isDark && styles.cardDark]}>
-            <Text style={[styles.cardTitle, isDark && styles.textLight]}>Help Center & Support</Text>
+            <Text style={[styles.cardTitle, isDark && styles.textLight]}>Help Center & Direct Support</Text>
+            <Text style={[styles.smallMeta, isDark && styles.textMutedDark, { marginTop: 4, marginBottom: 6 }]}>
+              App Support & Feedback: Abdilkerim Juhar (AI Engineer)
+            </Text>
             {HELP_ITEMS.map((item, idx) => {
               const open = expandedHelpIdx === idx;
               return (
@@ -449,13 +452,22 @@ export const UserDashboardModal = () => {
                 </TouchableOpacity>
               );
             })}
-            <TouchableOpacity
-              style={[styles.primaryBtn, { marginTop: 12 }]}
-              onPress={() => Linking.openURL('https://t.me/abdulham').catch(() => {})}
-            >
-              <Ionicons name="paper-plane-outline" size={17} color="#FFFFFF" />
-              <Text style={styles.primaryBtnText}>Contact @abdulham on Telegram</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              <TouchableOpacity
+                style={[styles.primaryBtn, { flex: 1 }]}
+                onPress={() => Linking.openURL('mailto:abdilkerimjuhar@gmail.com?subject=SeHletmo%20App%20Support').catch(() => {})}
+              >
+                <Ionicons name="mail-outline" size={17} color="#FFFFFF" />
+                <Text style={styles.primaryBtnText}>Email Support</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.primaryBtn, { flex: 1, backgroundColor: '#0284C7' }]}
+                onPress={() => Linking.openURL('tel:0982580952').catch(() => {})}
+              >
+                <Ionicons name="call-outline" size={17} color="#FFFFFF" />
+                <Text style={styles.primaryBtnText}>0982580952</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </ScrollView>
       </SafeAreaView>

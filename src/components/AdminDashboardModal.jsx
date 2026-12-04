@@ -58,6 +58,9 @@ export const AdminDashboardModal = () => {
     getAdminUsersList,
     adminDeleteRegisteredUser,
     adminResetRegisteredUser,
+    adminAuthorizedList,
+    adminGrantAccess,
+    adminRevokeAccess,
     buildAdminCatalogPayload,
     syncWithTelegram,
   } = useApp();
@@ -100,6 +103,7 @@ export const AdminDashboardModal = () => {
   const [pdfTitle, setPdfTitle] = useState('');
   const [pdfUrl, setPdfUrl] = useState('');
   const [pdfLinkSeriesId, setPdfLinkSeriesId] = useState('');
+  const [newAdminInput, setNewAdminInput] = useState('');
 
   const registeredUsers = useMemo(() => {
     void usersRefreshTick;
@@ -1025,57 +1029,118 @@ export const AdminDashboardModal = () => {
               )}
 
               {activeTab === 'users' && (
-                <View style={[styles.card, isDark && styles.cardDark]}>
-                  <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
-                    Registered Users ({registeredUsers.length})
-                  </Text>
-                  <Text style={[styles.helperText, isDark && styles.textMutedDark]}>
-                    Manage student accounts, study XP, and progress on this device.
-                  </Text>
-                  {registeredUsers.length === 0 ? (
-                    <Text style={[styles.helperText, isDark && styles.textMutedDark]}>
-                      No registered accounts yet (currently using Guest Student mode).
+                <>
+                  <View style={[styles.card, isDark && styles.cardDark]}>
+                    <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
+                      Admin Access Control (Owner Only)
                     </Text>
-                  ) : (
-                    registeredUsers.map((u) => (
-                      <View key={u.id} style={[styles.rowItem, isDark && styles.rowItemDark]}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={[styles.rowTitle, isDark && styles.textLight]}>{u.name}</Text>
-                          <Text style={[styles.rowSub, isDark && styles.textMutedDark]}>
-                            {u.email || u.phone || u.id} • {u.xp} XP • {u.totalMinutes}m • {u.completedCount} lessons
-                          </Text>
-                        </View>
-                        <TouchableOpacity
-                          style={styles.deleteIconBtn}
-                          onPress={async () => {
-                            await adminResetRegisteredUser(u.id);
-                            setUsersRefreshTick((x) => x + 1);
-                          }}
-                        >
-                          <Ionicons name="refresh-outline" size={18} color="#F59E0B" />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.deleteIconBtn}
-                          onPress={() =>
-                            Alert.alert('Delete User?', u.name, [
-                              { text: 'Cancel', style: 'cancel' },
-                              {
-                                text: 'Delete',
-                                style: 'destructive',
-                                onPress: async () => {
-                                  await adminDeleteRegisteredUser(u.id);
-                                  setUsersRefreshTick((x) => x + 1);
-                                },
-                              },
-                            ])
-                          }
-                        >
-                          <Ionicons name="trash-outline" size={18} color="#EF4444" />
-                        </TouchableOpacity>
+                    <Text style={[styles.helperText, isDark && styles.textMutedDark]}>
+                      Only you can grant or revoke Admin Dashboard access for other users by email or phone.
+                    </Text>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TextInput
+                        style={[styles.input, isDark && styles.inputDark, { flex: 1, marginBottom: 0 }]}
+                        value={newAdminInput}
+                        onChangeText={setNewAdminInput}
+                        placeholder="User email or phone..."
+                        placeholderTextColor="#94A3B8"
+                        autoCapitalize="none"
+                      />
+                      <TouchableOpacity
+                        style={[styles.primaryBtn, { width: 'auto', paddingHorizontal: 14, marginTop: 0 }]}
+                        onPress={() => {
+                          if (!newAdminInput.trim()) return;
+                          adminGrantAccess(newAdminInput.trim());
+                          setNewAdminInput('');
+                          Alert.alert('Admin Granted', 'User now has Admin access.');
+                        }}
+                      >
+                        <Text style={styles.primaryBtnText}>Grant</Text>
+                      </TouchableOpacity>
+                    </View>
+                    {(adminAuthorizedList || []).map((idStr) => (
+                      <View key={idStr} style={[styles.rowItem, isDark && styles.rowItemDark]}>
+                        <Ionicons name="shield-checkmark" size={16} color="#0D9488" />
+                        <Text style={[styles.rowTitle, isDark && styles.textLight, { flex: 1 }]}>{idStr}</Text>
+                        {idStr !== 'abdilkerimjuhar@gmail.com' && idStr !== '0982580952' && (
+                          <TouchableOpacity onPress={() => adminRevokeAccess(idStr)} style={styles.deleteIconBtn}>
+                            <Ionicons name="close-circle-outline" size={18} color="#EF4444" />
+                          </TouchableOpacity>
+                        )}
                       </View>
-                    ))
-                  )}
-                </View>
+                    ))}
+                  </View>
+
+                  <View style={[styles.card, isDark && styles.cardDark]}>
+                    <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
+                      Registered Users ({registeredUsers.length})
+                    </Text>
+                    <Text style={[styles.helperText, isDark && styles.textMutedDark]}>
+                      Manage student accounts, study XP, progress, and Admin privileges.
+                    </Text>
+                    {registeredUsers.length === 0 ? (
+                      <Text style={[styles.helperText, isDark && styles.textMutedDark]}>
+                        No registered accounts yet (currently using Guest Student mode).
+                      </Text>
+                    ) : (
+                      registeredUsers.map((u) => {
+                        const ident = String(u.email || u.phone || '').toLowerCase();
+                        const isAdm = ident && (adminAuthorizedList || []).includes(ident);
+                        return (
+                          <View key={u.id} style={[styles.rowItem, isDark && styles.rowItemDark]}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={[styles.rowTitle, isDark && styles.textLight]}>
+                                {u.name} {isAdm ? '🛡️' : ''}
+                              </Text>
+                              <Text style={[styles.rowSub, isDark && styles.textMutedDark]}>
+                                {u.email || u.phone || u.id} • {u.xp} XP • {u.totalMinutes}m • {u.completedCount} lessons
+                              </Text>
+                            </View>
+                            {Boolean(ident) && (
+                              <TouchableOpacity
+                                style={styles.deleteIconBtn}
+                                onPress={() => (isAdm ? adminRevokeAccess(ident) : adminGrantAccess(ident))}
+                              >
+                                <Ionicons
+                                  name={isAdm ? 'shield-checkmark' : 'shield-outline'}
+                                  size={18}
+                                  color={isAdm ? '#0D9488' : '#64748B'}
+                                />
+                              </TouchableOpacity>
+                            )}
+                            <TouchableOpacity
+                              style={styles.deleteIconBtn}
+                              onPress={async () => {
+                                await adminResetRegisteredUser(u.id);
+                                setUsersRefreshTick((x) => x + 1);
+                              }}
+                            >
+                              <Ionicons name="refresh-outline" size={18} color="#F59E0B" />
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={styles.deleteIconBtn}
+                              onPress={() =>
+                                Alert.alert('Delete User?', u.name, [
+                                  { text: 'Cancel', style: 'cancel' },
+                                  {
+                                    text: 'Delete',
+                                    style: 'destructive',
+                                    onPress: async () => {
+                                      await adminDeleteRegisteredUser(u.id);
+                                      setUsersRefreshTick((x) => x + 1);
+                                    },
+                                  },
+                                ])
+                              }
+                            >
+                              <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })
+                    )}
+                  </View>
+                </>
               )}
             </ScrollView>
           </>

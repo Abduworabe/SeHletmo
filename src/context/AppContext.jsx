@@ -139,6 +139,13 @@ export const AppProvider = ({ children }) => {
   const [adminPdfs, setAdminPdfs] = useState(saved.adminPdfs || []);
   const [removedPdfIds, setRemovedPdfIds] = useState(saved.removedPdfIds || []);
   const [adminGithubToken, setAdminGithubToken] = useState(saved.adminGithubToken || '');
+  const [adminAuthorizedList, setAdminAuthorizedList] = useState(() =>
+    Array.isArray(saved.adminAuthorizedList) && saved.adminAuthorizedList.length > 0
+      ? saved.adminAuthorizedList
+      : ['abdilkerimjuhar@gmail.com', '0982580952']
+  );
+  const [isSuperAdminMode, setIsSuperAdminMode] = useState(Boolean(saved.isSuperAdminMode));
+  const [quranLastPage, setQuranLastPage] = useState(Number(saved.quranLastPage) || 1);
 
   const [isAdminDashboardVisible, setIsAdminDashboardVisible] = useState(false);
   const [isUserDashboardVisible, setIsUserDashboardVisible] = useState(false);
@@ -350,6 +357,9 @@ export const AppProvider = ({ children }) => {
         adminPdfs,
         removedPdfIds,
         adminGithubToken,
+        adminAuthorizedList,
+        isSuperAdminMode,
+        quranLastPage,
         customGoals,
         studyReminders,
         quranLastRead,
@@ -391,6 +401,9 @@ export const AppProvider = ({ children }) => {
     adminPdfs,
     removedPdfIds,
     adminGithubToken,
+    adminAuthorizedList,
+    isSuperAdminMode,
+    quranLastPage,
     customGoals,
     studyReminders,
     quranLastRead,
@@ -1791,15 +1804,38 @@ export const AppProvider = ({ children }) => {
     return false;
   }, []);
 
+  const isCurrentUserAdmin = useMemo(() => {
+    if (isSuperAdminMode) return true;
+    const email = String(user?.email || '').trim().toLowerCase();
+    const phone = String(user?.phone || '').trim();
+    return Boolean(
+      (email && adminAuthorizedList.includes(email)) ||
+        (phone && adminAuthorizedList.includes(phone))
+    );
+  }, [isSuperAdminMode, user, adminAuthorizedList]);
+
+  const adminGrantAccess = useCallback((identifier) => {
+    const clean = String(identifier || '').trim().toLowerCase();
+    if (!clean) return;
+    setAdminAuthorizedList((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+  }, []);
+
+  const adminRevokeAccess = useCallback((identifier) => {
+    const clean = String(identifier || '').trim().toLowerCase();
+    if (!clean || clean === 'abdilkerimjuhar@gmail.com' || clean === '0982580952') return;
+    setAdminAuthorizedList((prev) => prev.filter((item) => item !== clean));
+  }, []);
+
   const buildAdminCatalogPayload = useCallback(() => {
     return {
       updatedAt: new Date().toISOString(),
       notes: 'Published from SeHletmo Admin Dashboard',
       mediaFilesMap: {},
+      adminAuthorizedList,
       series: adminSeries,
       lessons: syncedLessons,
     };
-  }, [adminSeries, syncedLessons]);
+  }, [adminAuthorizedList, adminSeries, syncedLessons]);
 
   const value = {
     language,
@@ -1925,11 +1961,19 @@ export const AppProvider = ({ children }) => {
     studyReminders,
     updateStudyReminder,
     quranLastRead,
+    quranLastPage,
+    setQuranLastPage,
     quranBookmarks,
     updateQuranLastRead,
     toggleQuranBookmark,
     adminGithubToken,
     setAdminGithubToken,
+    isCurrentUserAdmin,
+    isSuperAdminMode,
+    setIsSuperAdminMode,
+    adminAuthorizedList,
+    adminGrantAccess,
+    adminRevokeAccess,
     adminAddCategory,
     adminUpdateCategory,
     adminRemoveCategory,

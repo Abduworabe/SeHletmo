@@ -99,7 +99,6 @@ export const HomeScreen = ({ onOpenProfile }) => {
     syncWithTelegram,
     setIsQuranMushafVisible,
     setIsUserDashboardVisible,
-    setIsAdminDashboardVisible,
   } = useApp();
 
   const { playLesson, currentLesson, isPlaying } = useAudioPlayer();
@@ -520,28 +519,6 @@ export const HomeScreen = ({ onOpenProfile }) => {
           <Ionicons name="stats-chart" size={16} color="#0D9488" />
           <Text style={{ color: isDark ? '#F8FAFC' : '#0F172A', fontSize: 12.5, fontWeight: '700' }} numberOfLines={1}>
             {language === 'am' ? 'ግቦች & እድገት' : language === 'ar' ? 'لوحتي' : 'Dashboard'}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 4,
-            paddingVertical: 11,
-            paddingHorizontal: 12,
-            borderRadius: 12,
-            backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
-            borderWidth: 1,
-            borderColor: isDark ? '#334155' : '#CBD5E1',
-          }}
-          onPress={() => setIsAdminDashboardVisible(true)}
-          activeOpacity={0.85}
-        >
-          <Ionicons name="shield-checkmark-outline" size={16} color="#0D9488" />
-          <Text style={{ color: isDark ? '#F8FAFC' : '#0F172A', fontSize: 12, fontWeight: '700' }}>
-            Admin
           </Text>
         </TouchableOpacity>
       </View>
