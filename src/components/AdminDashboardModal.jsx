@@ -56,6 +56,7 @@ export const AdminDashboardModal = () => {
     adminAddPdf,
     adminRemovePdf,
     getAdminUsersList,
+    fetchAdminAnalytics,
     adminDeleteRegisteredUser,
     adminResetRegisteredUser,
     adminAuthorizedList,
@@ -76,6 +77,21 @@ export const AdminDashboardModal = () => {
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'lessons' | 'series' | 'categories' | 'books' | 'quality' | 'users'
   const [usersRefreshTick, setUsersRefreshTick] = useState(0);
   const [isPublishing, setIsPublishing] = useState(false);
+  const [realDownloads, setRealDownloads] = useState(null);
+  const [cloudUsers, setCloudUsers] = useState(null);
+  const [loadingAnalytics, setLoadingAnalytics] = useState(false);
+
+  const loadAnalytics = React.useCallback(async () => {
+    if (!fetchAdminAnalytics) return;
+    setLoadingAnalytics(true);
+    try {
+      const res = await fetchAdminAnalytics();
+      if (res?.downloads) setRealDownloads(res.downloads);
+      if (res?.cloudUsers) setCloudUsers(res.cloudUsers);
+    } finally {
+      setLoadingAnalytics(false);
+    }
+  }, [fetchAdminAnalytics]);
 
   // Category Form (Create / Edit)
   const [editingCatId, setEditingCatId] = useState(null);
@@ -179,6 +195,7 @@ export const AdminDashboardModal = () => {
     if (entered && (entered === expected || entered === ADMIN_PASSCODE)) {
       setUnlocked(true);
       setPinInput('');
+      loadAnalytics();
     } else {
       Alert.alert(
         language === 'am' ? 'የተሳሳተ የይለፍ ቃል' : 'Invalid Password',
@@ -463,7 +480,18 @@ export const AdminDashboardModal = () => {
                 <>
                   <View style={styles.statsGrid}>
                     {[
-                      { label: 'Users', val: registeredUsers.length + 1, icon: 'people', color: '#0284C7' },
+                      {
+                        label: 'APK Downloads (Real)',
+                        val: realDownloads ? realDownloads.totalDownloads : '...',
+                        icon: 'cloud-download',
+                        color: '#059669',
+                      },
+                      {
+                        label: cloudUsers ? 'Cloud Active Users' : 'Device Accounts',
+                        val: cloudUsers ? cloudUsers.length : registeredUsers.length,
+                        icon: 'people',
+                        color: '#0284C7',
+                      },
                       { label: 'Categories', val: categories.length, icon: 'grid', color: '#0D9488' },
                       { label: 'Series', val: series.length, icon: 'albums', color: '#7C3AED' },
                       { label: 'Lessons', val: lessons.length, icon: 'headset', color: '#D97706' },
@@ -477,6 +505,33 @@ export const AdminDashboardModal = () => {
                         <Text style={[styles.statLabel, isDark && styles.textMutedDark]}>{st.label}</Text>
                       </View>
                     ))}
+                  </View>
+
+                  <View style={[styles.card, isDark && styles.cardDark]}>
+                    <View style={styles.rowBetween}>
+                      <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
+                        Real User & Download Telemetry
+                      </Text>
+                      <TouchableOpacity onPress={loadAnalytics} disabled={loadingAnalytics}>
+                        <Text style={{ color: '#0D9488', fontWeight: '700', fontSize: 12 }}>
+                          {loadingAnalytics ? 'Refreshing...' : 'Refresh'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                    {realDownloads?.assetsBreakdown?.slice(0, 6).map((a) => (
+                      <View key={a.name} style={[styles.rowItem, isDark && styles.rowItemDark]}>
+                        <Ionicons name="logo-android" size={16} color="#0D9488" />
+                        <Text style={[styles.rowTitle, isDark && styles.textLight, { flex: 1 }]}>{a.name}</Text>
+                        <Text style={{ fontWeight: '800', color: '#0D9488', fontSize: 13 }}>
+                          {a.downloads} downloads
+                        </Text>
+                      </View>
+                    ))}
+                    {!cloudUsers && (
+                      <Text style={[styles.helperText, isDark && styles.textMutedDark, { marginTop: 8, marginBottom: 0 }]}>
+                        Note: Above counts show real GitHub APK downloads across all phones. To see a live per-phone user list, set analyticsEndpointUrl in media_config.json (e.g. a free Supabase REST table).
+                      </Text>
+                    )}
                   </View>
 
                   <View style={[styles.card, isDark && styles.cardDark]}>
@@ -1125,9 +1180,29 @@ export const AdminDashboardModal = () => {
                     ))}
                   </View>
 
+                  {cloudUsers && (
+                    <View style={[styles.card, isDark && styles.cardDark]}>
+                      <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
+                        Cloud Active Devices ({cloudUsers.length})
+                      </Text>
+                      {cloudUsers.map((cu, idx) => (
+                        <View key={cu.device_id || idx} style={[styles.rowItem, isDark && styles.rowItemDark]}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.rowTitle, isDark && styles.textLight]}>
+                              {cu.user_name || 'Student'} ({cu.app_version || '1.0.6'})
+                            </Text>
+                            <Text style={[styles.rowSub, isDark && styles.textMutedDark]}>
+                              {cu.contact} • {cu.total_minutes || 0}m • {cu.completed_lessons || 0} lessons
+                            </Text>
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
                   <View style={[styles.card, isDark && styles.cardDark]}>
                     <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
-                      Registered Users ({registeredUsers.length})
+                      Local Device Accounts ({registeredUsers.length})
                     </Text>
                     <Text style={[styles.helperText, isDark && styles.textMutedDark]}>
                       Manage student accounts, study XP, progress, and Admin privileges.

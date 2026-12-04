@@ -16,6 +16,11 @@ import {
   GITHUB_RELEASES_PAGE,
 } from '../services/appUpdateService';
 import {
+  fetchRealAppDownloads,
+  sendDeviceHeartbeat,
+  fetchCloudActiveUsers,
+} from '../services/analyticsService';
+import {
   downloadLessonAudioToDisk,
   exportAudioToDevice,
   deleteOfflineAudioFile,
@@ -148,6 +153,9 @@ export const AppProvider = ({ children }) => {
   );
   const [isSuperAdminMode, setIsSuperAdminMode] = useState(Boolean(saved.isSuperAdminMode));
   const [adminPasscode, setAdminPasscode] = useState(String(saved.adminPasscode || '2026'));
+  const [deviceInstallId] = useState(
+    () => saved.deviceInstallId || `dev_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+  );
   const [isAdminDashboardVisible, setIsAdminDashboardVisible] = useState(false);
   const [isUserDashboardVisible, setIsUserDashboardVisible] = useState(false);
 
@@ -355,6 +363,7 @@ export const AppProvider = ({ children }) => {
         adminAuthorizedList,
         isSuperAdminMode,
         adminPasscode,
+        deviceInstallId,
         customGoals,
         studyReminders,
       });
@@ -397,6 +406,7 @@ export const AppProvider = ({ children }) => {
     adminAuthorizedList,
     isSuperAdminMode,
     adminPasscode,
+    deviceInstallId,
     customGoals,
     studyReminders,
   ]);
@@ -1488,6 +1498,15 @@ export const AppProvider = ({ children }) => {
     const timer = setTimeout(() => {
       syncWithTelegram(false);
     }, 2500);
+    const heartbeatTimer = setTimeout(() => {
+      sendDeviceHeartbeat({
+        deviceId: deviceInstallId,
+        user: userRef.current,
+        appVersion: appVersionInfo?.version || '1.0.6',
+        totalMinutes: listeningStatsRef.current?.totalMinutes || 0,
+        completedCount: completedLessonIdsRef.current?.size || 0,
+      });
+    }, 4500);
     const updateTimer = setTimeout(() => {
       checkAndApplyExpoOtaUpdate().finally(() => {
         checkForAppUpdates(true);
@@ -1508,6 +1527,7 @@ export const AppProvider = ({ children }) => {
 
     return () => {
       clearTimeout(timer);
+      clearTimeout(heartbeatTimer);
       clearTimeout(updateTimer);
       appStateSub.remove();
     };
@@ -1758,7 +1778,8 @@ export const AppProvider = ({ children }) => {
 
   const getAdminUsersList = useCallback(() => {
     const reg = loadAccountsRegistry();
-    return Object.values(reg || {}).map((acc) => ({
+    const arr = Array.isArray(reg) ? reg : Object.values(reg || {});
+    return arr.map((acc) => ({
       ...sanitizePublicUser(acc),
       xp: acc?.progress?.userXP || 0,
       totalMinutes: acc?.progress?.listeningStats?.totalMinutes || 0,
@@ -1768,9 +1789,10 @@ export const AppProvider = ({ children }) => {
 
   const adminDeleteRegisteredUser = useCallback(async (userId) => {
     const reg = loadAccountsRegistry();
-    if (reg[userId]) {
-      delete reg[userId];
-      await saveAccountsRegistry(reg);
+    const arr = Array.isArray(reg) ? reg : Object.values(reg || {});
+    const filtered = arr.filter((acc) => acc?.id !== userId);
+    if (filtered.length !== arr.length) {
+      await saveAccountsRegistry(filtered);
       return true;
     }
     return false;
@@ -1778,12 +1800,28 @@ export const AppProvider = ({ children }) => {
 
   const adminResetRegisteredUser = useCallback(async (userId) => {
     const reg = loadAccountsRegistry();
-    if (reg[userId]) {
-      reg[userId].progress = createEmptyProgress();
-      await saveAccountsRegistry(reg);
+    const arr = Array.isArray(reg) ? reg : Object.values(reg || {});
+    let found = false;
+    const updated = arr.map((acc) => {
+      if (acc?.id === userId) {
+        found = true;
+        return { ...acc, progress: createEmptyProgress() };
+      }
+      return acc;
+    });
+    if (found) {
+      await saveAccountsRegistry(updated);
       return true;
     }
     return false;
+  }, []);
+
+  const fetchAdminAnalytics = useCallback(async () => {
+    const [downloads, cloudUsers] = await Promise.all([
+      fetchRealAppDownloads(),
+      fetchCloudActiveUsers(),
+    ]);
+    return { downloads, cloudUsers };
   }, []);
 
   const isCurrentUserAdmin = useMemo(() => {
@@ -1792,7 +1830,7 @@ export const AppProvider = ({ children }) => {
     const phone = String(user?.phone || '').trim();
     return Boolean(
       (email && adminAuthorizedList.includes(email)) ||
-        (phone && adminAuthorizedList.includes(phone))
+      (phone && adminAuthorizedList.includes(phone))
     );
   }, [isSuperAdminMode, user, adminAuthorizedList]);
 
@@ -1995,6 +2033,7 @@ export const AppProvider = ({ children }) => {
     adminAddPdf,
     adminRemovePdf,
     getAdminUsersList,
+    fetchAdminAnalytics,
     adminDeleteRegisteredUser,
     adminResetRegisteredUser,
     buildAdminCatalogPayload,
