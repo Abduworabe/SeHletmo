@@ -14,7 +14,6 @@ import { AuthModal } from './src/components/AuthModal';
 import { ProfileModal } from './src/components/ProfileModal';
 import ForceUpdateModal from './src/components/ForceUpdateModal';
 import { AdminDashboardModal } from './src/components/AdminDashboardModal';
-import { QuranMushafModal } from './src/components/QuranMushafModal';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { DownloadsScreen } from './src/screens/DownloadsScreen';
@@ -62,7 +61,6 @@ const MainApp = () => {
       <AuthModal />
       <ForceUpdateModal />
       <AdminDashboardModal />
-      <QuranMushafModal />
     </SafeAreaView>
   );
 };

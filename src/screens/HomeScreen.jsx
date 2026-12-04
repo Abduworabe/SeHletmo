@@ -97,7 +97,6 @@ export const HomeScreen = ({ onOpenProfile }) => {
     isSyncing,
     lastSyncResult,
     syncWithTelegram,
-    setIsQuranMushafVisible,
     setIsUserDashboardVisible,
   } = useApp();
 
@@ -470,7 +469,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
         </TouchableOpacity>
       </View>
 
-      {/* Quick Feature Hub: Quran Mushaf, Student Dashboard & Admin */}
+      {/* Quick Student Dashboard & Goals Button */}
       <View
         style={{
           flexDirection: isRTL ? 'row-reverse' : 'row',
@@ -486,28 +485,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
             justifyContent: 'center',
             gap: 6,
             paddingVertical: 11,
-            paddingHorizontal: 8,
-            borderRadius: 12,
-            backgroundColor: '#0D9488',
-          }}
-          onPress={() => setIsQuranMushafVisible(true)}
-          activeOpacity={0.85}
-        >
-          <Ionicons name="book" size={16} color="#FFFFFF" />
-          <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }} numberOfLines={1}>
-            {language === 'am' ? 'ሙስሐፍ (Quran)' : language === 'ar' ? 'المصحف' : 'Quran Mushaf'}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={{
-            flex: 1,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
-            paddingVertical: 11,
-            paddingHorizontal: 8,
+            paddingHorizontal: 12,
             borderRadius: 12,
             backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
             borderWidth: 1,
@@ -517,8 +495,8 @@ export const HomeScreen = ({ onOpenProfile }) => {
           activeOpacity={0.85}
         >
           <Ionicons name="stats-chart" size={16} color="#0D9488" />
-          <Text style={{ color: isDark ? '#F8FAFC' : '#0F172A', fontSize: 12.5, fontWeight: '700' }} numberOfLines={1}>
-            {language === 'am' ? 'ግቦች & እድገት' : language === 'ar' ? 'لوحتي' : 'Dashboard'}
+          <Text style={{ color: isDark ? '#F8FAFC' : '#0F172A', fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
+            {language === 'am' ? 'ግቦች፣ እድገት & Activity Graph' : language === 'ar' ? 'لوحتي وأهدافي' : 'Student Dashboard & Goals'}
           </Text>
         </TouchableOpacity>
       </View>

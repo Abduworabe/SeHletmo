@@ -145,11 +145,8 @@ export const AppProvider = ({ children }) => {
       : ['abdilkerimjuhar@gmail.com', '0982580952']
   );
   const [isSuperAdminMode, setIsSuperAdminMode] = useState(Boolean(saved.isSuperAdminMode));
-  const [quranLastPage, setQuranLastPage] = useState(Number(saved.quranLastPage) || 1);
-
   const [isAdminDashboardVisible, setIsAdminDashboardVisible] = useState(false);
   const [isUserDashboardVisible, setIsUserDashboardVisible] = useState(false);
-  const [isQuranMushafVisible, setIsQuranMushafVisible] = useState(false);
 
   const [customGoals, setCustomGoals] = useState(() =>
     Array.isArray(saved.customGoals) && saved.customGoals.length > 0
@@ -197,11 +194,6 @@ export const AppProvider = ({ children }) => {
     fridayKahf: { enabled: true, time: '09:00' },
     ...(saved.studyReminders || {}),
   }));
-
-  const [quranLastRead, setQuranLastRead] = useState(
-    saved.quranLastRead || { surahNumber: 1, ayahNumber: 1, surahName: 'Al-Fatihah' }
-  );
-  const [quranBookmarks, setQuranBookmarks] = useState(saved.quranBookmarks || []);
 
   const [categories, setCategories] = useState(() => {
     const extra = saved.syncedLessons || [];
@@ -359,11 +351,8 @@ export const AppProvider = ({ children }) => {
         adminGithubToken,
         adminAuthorizedList,
         isSuperAdminMode,
-        quranLastPage,
         customGoals,
         studyReminders,
-        quranLastRead,
-        quranBookmarks,
       });
       if (user?.isLoggedIn && user?.id && user.id !== 'usr_guest') {
         updateOfflineAccountData(user.id, { userUpdates: user, progress: progressSnapshot });
@@ -403,11 +392,8 @@ export const AppProvider = ({ children }) => {
     adminGithubToken,
     adminAuthorizedList,
     isSuperAdminMode,
-    quranLastPage,
     customGoals,
     studyReminders,
-    quranLastRead,
-    quranBookmarks,
   ]);
 
   const navHistoryRef = useRef([]);
@@ -1583,20 +1569,6 @@ export const AppProvider = ({ children }) => {
     }));
   }, []);
 
-  const updateQuranLastRead = useCallback(({ surahNumber, ayahNumber, surahName }) => {
-    setQuranLastRead({ surahNumber, ayahNumber, surahName });
-  }, []);
-
-  const toggleQuranBookmark = useCallback(({ surahNumber, ayahNumber, surahName, textAr }) => {
-    setQuranBookmarks((prev) => {
-      const exists = prev.some((b) => b.surahNumber === surahNumber && b.ayahNumber === ayahNumber);
-      if (exists) {
-        return prev.filter((b) => !(b.surahNumber === surahNumber && b.ayahNumber === ayahNumber));
-      }
-      return [{ surahNumber, ayahNumber, surahName, textAr: String(textAr || '').slice(0, 120), savedAt: new Date().toISOString() }, ...prev];
-    });
-  }, []);
-
   const adminAddCategory = useCallback(({ name_am, name_ar, name_en, icon = 'book', color = '#0D9488' }) => {
     const newCat = {
       id: `cat_custom_${Date.now()}`,
@@ -1956,8 +1928,6 @@ export const AppProvider = ({ children }) => {
     setIsAdminDashboardVisible,
     isUserDashboardVisible,
     setIsUserDashboardVisible,
-    isQuranMushafVisible,
-    setIsQuranMushafVisible,
     customGoals,
     addCustomGoal,
     incrementGoalProgress,
@@ -1965,12 +1935,6 @@ export const AppProvider = ({ children }) => {
     deleteCustomGoal,
     studyReminders,
     updateStudyReminder,
-    quranLastRead,
-    quranLastPage,
-    setQuranLastPage,
-    quranBookmarks,
-    updateQuranLastRead,
-    toggleQuranBookmark,
     adminGithubToken,
     setAdminGithubToken,
     isCurrentUserAdmin,

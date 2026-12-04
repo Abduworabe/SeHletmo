@@ -61,7 +61,6 @@ export const MoreScreen = ({ onOpenProfile }) => {
     installPendingAppUpdate,
     setIsAdminDashboardVisible,
     setIsUserDashboardVisible,
-    setIsQuranMushafVisible,
     isCurrentUserAdmin,
     setIsSuperAdminMode,
   } = useApp();
@@ -211,16 +210,6 @@ export const MoreScreen = ({ onOpenProfile }) => {
           <Ionicons name="stats-chart" size={20} color="#0D9488" />
           <Text style={[{ flex: 1, fontSize: 14, fontWeight: '700', color: '#0F172A' }, isDark && styles.textLight]}>
             {language === 'am' ? 'የተማሪ ዳሽቦርድ፣ ግቦች & Activity Graph' : 'Student Dashboard, Goals & Activity Graph'}
-          </Text>
-          <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#94A3B8" />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}
-          onPress={() => setIsQuranMushafVisible(true)}
-        >
-          <Ionicons name="book" size={20} color="#0D9488" />
-          <Text style={[{ flex: 1, fontSize: 14, fontWeight: '700', color: '#0F172A' }, isDark && styles.textLight]}>
-            {language === 'am' ? 'ቅዱስ ቁርኣን ሙስሐፍ (Tarteel Hifz Mode)' : 'Quran Mushaf (Hifz, Audio & Offline)'}
           </Text>
           <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#94A3B8" />
         </TouchableOpacity>
