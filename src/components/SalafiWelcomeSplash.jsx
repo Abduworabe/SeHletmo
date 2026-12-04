@@ -15,6 +15,7 @@ import { useApp } from '../context/AppContext';
 export const SalafiWelcomeSplash = () => {
   const { hasSeenWelcomeSplash, markWelcomeSplashSeen, language } = useApp();
   const [fadeAnim] = useState(() => new Animated.Value(0));
+  const [scaleAnim] = useState(() => new Animated.Value(0.94));
   const [progressAnim] = useState(() => new Animated.Value(0));
   const dismissedRef = useRef(false);
 
@@ -27,12 +28,18 @@ export const SalafiWelcomeSplash = () => {
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 450,
+        duration: 650,
+        useNativeDriver: true,
+      }),
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        friction: 7,
+        tension: 45,
         useNativeDriver: true,
       }),
       Animated.timing(progressAnim, {
         toValue: 1,
-        duration: 3000,
+        duration: 7000,
         useNativeDriver: false,
       }),
     ]).start();
@@ -42,15 +49,15 @@ export const SalafiWelcomeSplash = () => {
       dismissedRef.current = true;
       Animated.timing(fadeAnim, {
         toValue: 0,
-        duration: 320,
+        duration: 450,
         useNativeDriver: true,
       }).start(() => {
         markWelcomeSplashSeen();
       });
-    }, 3000);
+    }, 7000);
 
     return () => clearTimeout(timer);
-  }, [visible, fadeAnim, progressAnim, markWelcomeSplashSeen]);
+  }, [visible, fadeAnim, scaleAnim, progressAnim, markWelcomeSplashSeen]);
 
   if (!visible) return null;
 
@@ -62,7 +69,7 @@ export const SalafiWelcomeSplash = () => {
   return (
     <Modal visible={visible} animationType="fade" transparent={false} onRequestClose={markWelcomeSplashSeen}>
       <SafeAreaView style={styles.root} edges={['top', 'left', 'right', 'bottom']}>
-        <Animated.View style={[styles.inner, { opacity: fadeAnim }]}>
+        <Animated.View style={[styles.inner, { opacity: fadeAnim, transform: [{ scale: scaleAnim }] }]}>
           {/* Top Bismillah */}
           <View style={styles.bismillahPill}>
             <Text style={styles.bismillahText}>بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</Text>
@@ -105,20 +112,21 @@ export const SalafiWelcomeSplash = () => {
             </Text>
           </View>
 
-          {/* 3-Second Progress Bar */}
+          {/* 7-Second Progress Bar & Pro Enter Button */}
           <View style={styles.progressSection}>
             <View style={styles.progressTrack}>
               <Animated.View style={[styles.progressFill, { width: progressWidth }]} />
             </View>
             <TouchableOpacity
               style={styles.skipBtn}
+              activeOpacity={0.85}
               onPress={() => {
                 dismissedRef.current = true;
                 markWelcomeSplashSeen();
               }}
             >
               <Text style={styles.skipText}>
-                {language === 'ar' ? 'دخول' : language === 'en' ? 'Enter App →' : 'ወደ መተግበሪያው ግባ →'}
+                {language === 'ar' ? 'ابدأ التعلم الآن ←' : language === 'en' ? 'Begin Learning →' : 'ወደ መተግበሪያው ግባ →'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -252,12 +260,16 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   skipBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 6,
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    borderRadius: 24,
+    backgroundColor: 'rgba(20, 184, 166, 0.22)',
+    borderWidth: 1,
+    borderColor: '#14B8A6',
   },
   skipText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#CCFBF1',
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#FDE68A',
   },
 });
