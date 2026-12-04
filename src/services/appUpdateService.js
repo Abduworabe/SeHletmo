@@ -101,6 +101,8 @@ function parseReleaseMetadata(release, rawManifest, mediaCfg = null) {
   const minReq = mediaCfg?.minRequiredVersion ? String(mediaCfg.minRequiredVersion) : '';
   const isForced = minReq ? compareSemver(minReq, installed.version) > 0 : false;
 
+  const fallbackApkUrl = `https://github.com/${GITHUB_REPO}/releases/download/latest/SeHletmo-latest.apk`;
+
   return {
     installedVersion: installed.version,
     installedVersionCode: installed.versionCode,
@@ -111,7 +113,7 @@ function parseReleaseMetadata(release, rawManifest, mediaCfg = null) {
     tagName: tagName || null,
     releaseName: release?.name || null,
     releasePageUrl: release?.html_url || GITHUB_RELEASES_PAGE,
-    apkUrl: apkAsset?.browser_download_url || null,
+    apkUrl: apkAsset?.browser_download_url || (hasNewerVersion ? fallbackApkUrl : null),
     apkName: apkAsset?.name || null,
     apkSizeMB: apkAsset?.size ? Number((apkAsset.size / (1024 * 1024)).toFixed(1)) : null,
     publishedAt: release?.published_at || null,
