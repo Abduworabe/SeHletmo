@@ -72,6 +72,7 @@ export const AdminDashboardModal = () => {
 
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState('');
+  const [showPin, setShowPin] = useState(false);
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'lessons' | 'series' | 'categories' | 'books' | 'quality' | 'users'
   const [usersRefreshTick, setUsersRefreshTick] = useState(0);
   const [isPublishing, setIsPublishing] = useState(false);
@@ -173,13 +174,17 @@ export const AdminDashboardModal = () => {
   if (!isAdminDashboardVisible) return null;
 
   const handleUnlock = () => {
-    if (pinInput.trim() === (adminPasscode || ADMIN_PASSCODE)) {
+    const entered = pinInput.trim();
+    const expected = String(adminPasscode || ADMIN_PASSCODE).trim();
+    if (entered && (entered === expected || entered === ADMIN_PASSCODE)) {
       setUnlocked(true);
       setPinInput('');
     } else {
       Alert.alert(
-        language === 'am' ? 'የተሳሳተ ኮድ' : 'Invalid Passcode',
-        language === 'am' ? 'ትክክለኛውን የአድሚን ኮድ ያስገቡ' : 'Please enter the admin passcode.'
+        language === 'am' ? 'የተሳሳተ የይለፍ ቃል' : 'Invalid Password',
+        language === 'am'
+          ? 'ትክክለኛውን የአድሚን የይለፍ ቃል ያስገቡ'
+          : 'Please enter your current Admin password (or default 2026).'
       );
     }
   };
@@ -393,25 +398,32 @@ export const AdminDashboardModal = () => {
 
         {!unlocked ? (
           <View style={styles.lockContainer}>
-            <View style={[styles.lockCard, isDark && styles.cardDark]}>
+            <View style={[styles.lockCard, isDark && styles.lockCardDark]}>
               <View style={styles.lockIconCircle}>
-                <Ionicons name="shield-checkmark" size={34} color="#0D9488" />
+                <Ionicons name="shield-checkmark" size={34} color="#FFFFFF" />
               </View>
-              <Text style={[styles.lockTitle, isDark && styles.textLight]}>Admin Verification</Text>
+              <Text style={[styles.lockTitle, isDark && styles.textLight]}>Admin Control Center</Text>
               <Text style={[styles.lockDesc, isDark && styles.textMutedDark]}>
-                Enter Admin Passcode (2026) to manage durus, series, categories, PDF books, quality & users.
+                Enter your Admin password to manage durus, series, categories, PDF books, quality & users.
               </Text>
-              <TextInput
-                style={[styles.input, isDark && styles.inputDark, { width: '100%', textAlign: 'center', fontSize: 18, letterSpacing: 6 }]}
-                value={pinInput}
-                onChangeText={setPinInput}
-                placeholder="••••"
-                placeholderTextColor="#94A3B8"
-                keyboardType="number-pad"
-                secureTextEntry
-                maxLength={8}
-              />
-              <TouchableOpacity style={styles.primaryBtn} onPress={handleUnlock}>
+              <View style={[styles.passInputWrap, isDark && styles.passInputWrapDark]}>
+                <Ionicons name="lock-closed-outline" size={18} color="#0D9488" />
+                <TextInput
+                  style={[styles.passInputField, isDark && styles.textLight]}
+                  value={pinInput}
+                  onChangeText={setPinInput}
+                  placeholder="Enter Admin password..."
+                  placeholderTextColor="#94A3B8"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  secureTextEntry={!showPin}
+                  onSubmitEditing={handleUnlock}
+                />
+                <TouchableOpacity onPress={() => setShowPin((p) => !p)} style={{ padding: 6 }}>
+                  <Ionicons name={showPin ? 'eye-off-outline' : 'eye-outline'} size={19} color="#64748B" />
+                </TouchableOpacity>
+              </View>
+              <TouchableOpacity style={styles.primaryBtn} onPress={handleUnlock} activeOpacity={0.85}>
                 <Ionicons name="lock-open-outline" size={18} color="#FFFFFF" />
                 <Text style={styles.primaryBtnText}>Unlock Admin Panel</Text>
               </TouchableOpacity>
@@ -1215,24 +1227,63 @@ const styles = StyleSheet.create({
   lockContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
   lockCard: {
     width: '100%',
-    maxWidth: 380,
+    maxWidth: 400,
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 24,
+    borderRadius: 24,
+    padding: 26,
     alignItems: 'center',
-    elevation: 6,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.1,
+    shadowRadius: 18,
+    elevation: 8,
+  },
+  lockCardDark: {
+    backgroundColor: '#1E293B',
+    borderColor: '#334155',
   },
   lockIconCircle: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: '#CCFBF1',
+    width: 72,
+    height: 72,
+    borderRadius: 22,
+    backgroundColor: '#0D9488',
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 16,
+    shadowColor: '#0D9488',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  lockTitle: { fontSize: 20, fontWeight: '900', color: '#0F172A', marginBottom: 6 },
+  lockDesc: { fontSize: 13, color: '#64748B', textAlign: 'center', marginBottom: 18, lineHeight: 19 },
+  passInputWrap: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
     marginBottom: 14,
   },
-  lockTitle: { fontSize: 19, fontWeight: '800', color: '#0F172A', marginBottom: 6 },
-  lockDesc: { fontSize: 13, color: '#64748B', textAlign: 'center', marginBottom: 16 },
+  passInputWrapDark: {
+    backgroundColor: '#0F172A',
+    borderColor: '#334155',
+  },
+  passInputField: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#0F172A',
+    paddingVertical: 10,
+  },
   tabWrap: {
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
