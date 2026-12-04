@@ -65,6 +65,8 @@ export const FullPlayerModal = () => {
     downloadedIds,
     downloadProgress,
     toggleDownload,
+    exportLessonAudio,
+    exportingAudioId,
     completedLessonIds,
     toggleLessonComplete,
     isPdfOfflineSaved,
@@ -468,6 +470,23 @@ export const FullPlayerModal = () => {
               <Ionicons name="book" size={15} color="#0D9488" />
               <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>
                 {language === 'ar' ? 'الكتاب / PDF' : language === 'am' ? 'ኪታቡ (PDF)' : 'Book / PDF'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.utilityChip, isDark && styles.utilityChipDark]}
+              onPress={() => exportLessonAudio(currentLesson)}
+              disabled={exportingAudioId === currentLesson.id}
+            >
+              <Ionicons name="share-outline" size={15} color="#0D9488" />
+              <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>
+                {exportingAudioId === currentLesson.id
+                  ? `${dlPct ?? 0}%`
+                  : language === 'ar'
+                    ? 'حفظ الصوت'
+                    : language === 'am'
+                      ? 'ድምፁን ወደ ውጭ አውርድ'
+                      : 'Save Audio'}
               </Text>
             </TouchableOpacity>
 

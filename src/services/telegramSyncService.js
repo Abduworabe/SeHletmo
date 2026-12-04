@@ -7,7 +7,13 @@
  * updates app catalog, and notifies the user with in-app push alert.
  */
 
-import { getProxyOrigin, getSyncApiUrl } from '../config/streamConfig';
+import {
+  getCloudMediaUrl,
+  getProxyOrigin,
+  getRemoteCatalogUpdatesUrl,
+  getSyncApiUrl,
+  mergeDynamicMediaFilesMap,
+} from '../config/streamConfig';
 
 // Keyword rules for intelligent, authentic categorization
 export const categorizeTelegramPost = (text = '', fileName = '') => {
@@ -204,69 +210,113 @@ export const extractTelegramTitle = (text = '', fileName = '') => {
   return 'የሸይኽ ዐብዱልሐሚድ አል-ለተሚይ ደርስ';
 };
 
+const normalizeSyncedLesson = (item) => {
+  const catId = item.categoryId || categorizeTelegramPost(item.text || item.title_am, item.file_name);
+  const title = item.title_am || extractTelegramTitle(item.text, item.file_name);
+  const msgId = item.telegram_msg_id;
+  const cdnUrl = msgId ? getCloudMediaUrl(msgId) : '';
+
+  return {
+    id: item.id || `les_${msgId}`,
+    seriesId: item.seriesId || null,
+    categoryId: catId,
+    part: item.part || null,
+    title_am: title,
+    title_ar: item.title_ar || title,
+    title_en: item.title_en || title,
+    speaker: item.speaker || 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ',
+    audio_url: item.audio_url || cdnUrl || `${getProxyOrigin()}/stream?msg_id=${msgId}`,
+    telegram_url: item.telegram_url || `https://t.me/abdulham/${msgId}`,
+    telegram_msg_id: msgId,
+    file_name: item.file_name,
+    book_title: item.book_title || null,
+    book_ref: item.book_ref || null,
+    book_pdf_url: item.book_pdf_url || null,
+    duration_sec: item.duration_sec || 1800,
+    size_mb: item.size_mb || 18.0,
+    published_at: item.published_at || item.date || new Date().toISOString().split('T')[0],
+    telegram_text: item.telegram_text || item.text || title,
+    is_new: true,
+  };
+};
+
 /**
- * Checks Telegram channel for new audio posts
- * @param {number} latestKnownMsgId The highest msg_id currently in the app
- * @returns {Promise<{ newLessons: Array, count: number, latestId: number }>}
+ * Checks 24/7 cloud catalog feed (GitHub main/catalog_updates.json) first,
+ * then local stream proxy /api/sync if reachable, for ongoing & new lessons.
+ * @param {number} latestKnownMsgId The highest real msg_id currently in the app
  */
 export const checkTelegramChannelUpdates = async (latestKnownMsgId = 0) => {
-  const syncUrl = getSyncApiUrl(latestKnownMsgId);
+  let cloudReached = false;
+  let latestId = latestKnownMsgId;
+  const collected = [];
+  const collectedSeries = [];
 
+  // 1. 24/7 Cloud Catalog Feed (works everywhere even when developer PC is off)
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6000);
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(`${getRemoteCatalogUpdatesUrl()}?t=${Date.now()}`, {
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+    if (res.ok) {
+      cloudReached = true;
+      const data = await res.json();
+      if (data?.mediaFilesMap) {
+        mergeDynamicMediaFilesMap(data.mediaFilesMap);
+      }
+      if (Array.isArray(data?.series)) {
+        collectedSeries.push(...data.series);
+      }
+      if (Array.isArray(data?.lessons)) {
+        for (const item of data.lessons) {
+          const mid = Number(item?.telegram_msg_id || 0);
+          if (!mid || mid > latestKnownMsgId) {
+            collected.push(normalizeSyncedLesson(item));
+            if (mid > latestId) latestId = mid;
+          }
+        }
+      }
+    }
+  } catch {
+    // Cloud catalog feed unreachable
+  }
 
+  // 2. Optional local stream proxy sync (when developer PC proxy is running)
+  try {
+    const syncUrl = getSyncApiUrl(latestKnownMsgId);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3500);
     const response = await fetch(syncUrl, {
       method: 'GET',
-      headers: {
-        Accept: 'application/json',
-      },
+      headers: { Accept: 'application/json' },
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
 
     if (response.ok) {
+      cloudReached = true;
       const data = await response.json();
       const rawLessons = data.new_lessons || [];
-
-      const formattedLessons = rawLessons.map((item) => {
-        const catId = categorizeTelegramPost(item.text, item.file_name);
-        const title = extractTelegramTitle(item.text, item.file_name);
-
-        return {
-          id: item.id || `les_${item.telegram_msg_id}`,
-          seriesId: null,
-          categoryId: catId,
-          part: null,
-          title_am: title,
-          title_ar: title,
-          title_en: title,
-          speaker: 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ',
-          audio_url: `${getProxyOrigin()}/stream?msg_id=${item.telegram_msg_id}`,
-          telegram_url: `https://t.me/abdulham/${item.telegram_msg_id}`,
-          telegram_msg_id: item.telegram_msg_id,
-          file_name: item.file_name,
-          book_title: null,
-          book_ref: null,
-          book_pdf_url: null,
-          duration_sec: item.duration_sec || 1800,
-          size_mb: 18.0,
-          published_at: item.date || new Date().toISOString().split('T')[0],
-          telegram_text: item.text || title,
-          is_new: true,
-        };
-      });
-
-      return {
-        success: true,
-        count: formattedLessons.length,
-        latestId: data.latest_id || latestKnownMsgId,
-        newLessons: formattedLessons,
-      };
+      for (const item of rawLessons) {
+        collected.push(normalizeSyncedLesson(item));
+      }
+      if (data.latest_id && data.latest_id > latestId) {
+        latestId = data.latest_id;
+      }
     }
-  } catch (err) {
-    // Sync proxy temporarily unreachable or offline
-    console.log('Telegram sync check note:', err.message);
+  } catch {
+    // Local proxy offline — expected when PC is off
+  }
+
+  if (cloudReached) {
+    return {
+      success: true,
+      count: collected.length,
+      latestId,
+      newLessons: collected,
+      newSeries: collectedSeries,
+    };
   }
 
   return {
@@ -274,5 +324,6 @@ export const checkTelegramChannelUpdates = async (latestKnownMsgId = 0) => {
     count: 0,
     latestId: latestKnownMsgId,
     newLessons: [],
+    newSeries: [],
   };
 };

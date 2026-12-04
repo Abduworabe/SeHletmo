@@ -76,6 +76,16 @@ async function downloadWithAutoFailover(buildUrl, destFile, options = {}, cloudF
       ...options,
     });
   } catch (primaryErr) {
+    // Retry primary CDN once on transient mobile network drop
+    try {
+      return await File.downloadFileAsync(primaryUrl, destFile, {
+        idempotent: true,
+        ...options,
+      });
+    } catch {
+      // fall through to backup mirrors
+    }
+
     const cloudUrl = cloudFallbackMsgId ? getCloudMediaUrl(cloudFallbackMsgId) : '';
     if (cloudUrl && cloudUrl !== primaryUrl) {
       try {
@@ -439,4 +449,65 @@ export async function saveAndExportBlogNote(title, content, idHint = 'note') {
   }
 
   return noteFile.uri;
+}
+
+/**
+ * Exports / shares an audio lesson outside the app (Phone Storage / Files / Downloads / Telegram)
+ */
+export async function exportAudioToDevice(lesson, onProgress = null) {
+  if (!lesson) throw new Error('Lesson missing');
+
+  let localUri = getLocalAudioUriIfExists(lesson);
+  if (!localUri) {
+    const dl = await downloadLessonAudioToDisk(lesson, onProgress);
+    localUri = dl?.uri;
+  }
+  if (!localUri) {
+    throw new Error('Could not prepare audio file for export.');
+  }
+
+  const extMatch = String(localUri).match(/\.(mp3|m4a|ogg|opus|amr|3gpp|wav|aac)$/i);
+  const ext = extMatch ? extMatch[0].toLowerCase() : '.mp3';
+  const mimeMap = {
+    '.mp3': 'audio/mpeg',
+    '.m4a': 'audio/mp4',
+    '.ogg': 'audio/ogg',
+    '.opus': 'audio/opus',
+    '.amr': 'audio/amr',
+    '.3gpp': 'audio/3gpp',
+    '.wav': 'audio/wav',
+    '.aac': 'audio/aac',
+  };
+
+  const rawTitle = lesson.title_en || lesson.title_am || lesson.file_name || lesson.id || 'SeHletmo_Lesson';
+  const safeName = String(rawTitle)
+    .replace(/\.(mp3|m4a|ogg|opus|amr|3gpp|wav|aac)$/i, '')
+    .replace(/[\\/:*?"<>|#]+/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60) || 'SeHletmo_Lesson';
+
+  const exportDir = new Directory(Paths.cache, 'exported_audio');
+  ensureDirectory(exportDir);
+  const exportFile = new File(exportDir, `${safeName}${ext}`);
+
+  try {
+    if (exportFile.exists) exportFile.delete();
+    const srcFile = new File(localUri);
+    srcFile.copy(exportFile);
+  } catch {
+    // Fallback directly to original localUri if copy fails
+  }
+
+  const shareTargetUri = exportFile.exists ? exportFile.uri : localUri;
+
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(shareTargetUri, {
+      mimeType: mimeMap[ext] || 'audio/mpeg',
+      dialogTitle: lesson.title_am || lesson.title_en || 'Save Audio',
+      UTI: 'public.audio',
+    });
+  }
+
+  return shareTargetUri;
 }

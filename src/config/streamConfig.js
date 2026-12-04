@@ -16,6 +16,18 @@ const HOTSPOT_HOST = '192.168.137.1';
 const PROXY_PORT = 8000;
 const GITHUB_REPO = appConfig?.expo?.extra?.githubRepo || 'Abduworabe/SeHletmo';
 const REMOTE_MEDIA_CONFIG_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/media_config.json`;
+const REMOTE_CATALOG_UPDATES_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/catalog_updates.json`;
+
+export function getRemoteCatalogUpdatesUrl() {
+  return REMOTE_CATALOG_UPDATES_URL;
+}
+
+let dynamicMediaFilesMap = { ...(mediaFilesMap || {}) };
+
+export function mergeDynamicMediaFilesMap(extraMap) {
+  if (!extraMap || typeof extraMap !== 'object') return;
+  dynamicMediaFilesMap = { ...dynamicMediaFilesMap, ...extraMap };
+}
 
 export const DEFAULT_PROXY_PRESETS = [
   { id: 'hotspot', label: 'Hotspot (192.168.137.1)', origin: `http://${HOTSPOT_HOST}:${PROXY_PORT}` },
@@ -54,7 +66,7 @@ export function getCloudMediaUrl(msgId, overrideCdn = null) {
   if (!msgId) return '';
   const base = normalizeProxyOrigin(overrideCdn) || remoteCdnBaseUrl;
   if (!base) return '';
-  const relPath = mediaFilesMap?.[String(msgId)];
+  const relPath = dynamicMediaFilesMap?.[String(msgId)];
   if (!relPath) return '';
   return `${base}/${relPath}`;
 }

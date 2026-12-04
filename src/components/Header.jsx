@@ -15,6 +15,8 @@ export const Header = ({ onOpenProfile }) => {
     listeningStats,
     isOffline,
     refreshNetworkStatus,
+    canGoBack,
+    goBack,
   } = useApp();
   const isDark = theme === 'dark';
   const { width, isSmallPhone, isTablet, horizontalPadding } = useResponsiveLayout(960);
@@ -73,8 +75,27 @@ export const Header = ({ onOpenProfile }) => {
           },
         ]}
       >
-        {/* Brand & Scholar identity with App Logo */}
+        {/* Brand & Scholar identity with Back Button + App Logo */}
         <View style={[styles.leftSection, isRTL && styles.rtlRow, { gap: isSmallPhone ? 7 : 10 }]}>
+          {canGoBack && (
+            <TouchableOpacity
+              style={[
+                styles.backBtn,
+                isSmallPhone && { width: 30, height: 30, borderRadius: 9 },
+                isDark && styles.backBtnDark,
+              ]}
+              onPress={goBack}
+              activeOpacity={0.75}
+              accessibilityLabel="Back"
+              accessibilityRole="button"
+            >
+              <Ionicons
+                name={isRTL ? 'arrow-forward' : 'arrow-back'}
+                size={isSmallPhone ? 17 : 19}
+                color={isDark ? '#5EEAD4' : '#0F766E'}
+              />
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             style={styles.logoBtn}
             onPress={onOpenProfile}
@@ -219,6 +240,21 @@ const styles = StyleSheet.create({
   logoBtn: {
     padding: 2,
     flexShrink: 0,
+  },
+  backBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#CCFBF1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  backBtnDark: {
+    backgroundColor: '#134E4A',
+    borderColor: '#0F766E',
   },
   titleColumn: {
     justifyContent: 'center',

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { Alert, Linking } from 'react-native';
+import { Alert, AppState, BackHandler, Linking } from 'react-native';
 import { TRANSLATIONS } from '../data/translations';
 import { INITIAL_ACHIEVEMENTS, STUDENT_RANKS, getStudentRank } from '../data/achievementsData';
 import { checkTelegramChannelUpdates } from '../services/telegramSyncService';
@@ -16,6 +16,7 @@ import {
 } from '../services/appUpdateService';
 import {
   downloadLessonAudioToDisk,
+  exportAudioToDevice,
   deleteOfflineAudioFile,
   clearAllOfflineAudioFiles,
   scanOfflineAudioDirectory,
@@ -131,7 +132,7 @@ export const AppProvider = ({ children }) => {
       itemCount: (cat.itemCount || 0) + extra.filter((l) => l.categoryId === cat.id).length,
     }));
   });
-  const [series] = useState(INITIAL_SERIES);
+  const [series, setSeries] = useState(INITIAL_SERIES);
   const [lessons, setLessons] = useState(() => {
     const extra = saved.syncedLessons || [];
     if (!extra.length) return INITIAL_LESSONS;
@@ -276,19 +277,117 @@ export const AppProvider = ({ children }) => {
     syncedLessons,
   ]);
 
-  const navigateToCategory = (catId) => {
-    setSelectedCategoryNav(catId);
-    setSelectedLibraryCategoryId(catId);
-    setSelectedLibrarySeriesId(null);
-    setLibraryTab('categories');
-    setActiveTab('library');
-  };
+  const navHistoryRef = useRef([]);
+  const [navHistoryCount, setNavHistoryCount] = useState(0);
 
-  const navigateToSeries = (seriesId) => {
-    setSelectedLibrarySeriesId(seriesId);
-    setLibraryTab('series');
-    setActiveTab('library');
-  };
+  const pushNavHistory = useCallback(() => {
+    const snap = {
+      activeTab,
+      libraryTab,
+      selectedLibraryCategoryId,
+      selectedLibrarySeriesId,
+    };
+    const prev = navHistoryRef.current[navHistoryRef.current.length - 1];
+    if (
+      prev &&
+      prev.activeTab === snap.activeTab &&
+      prev.libraryTab === snap.libraryTab &&
+      prev.selectedLibraryCategoryId === snap.selectedLibraryCategoryId &&
+      prev.selectedLibrarySeriesId === snap.selectedLibrarySeriesId
+    ) {
+      return;
+    }
+    navHistoryRef.current = [...navHistoryRef.current.slice(-24), snap];
+    setNavHistoryCount(navHistoryRef.current.length);
+  }, [activeTab, libraryTab, selectedLibraryCategoryId, selectedLibrarySeriesId]);
+
+  const handleSetActiveTab = useCallback(
+    (nextTab) => {
+      if (nextTab === activeTab) return;
+      pushNavHistory();
+      setActiveTab(nextTab);
+    },
+    [activeTab, pushNavHistory]
+  );
+
+  const navigateToCategory = useCallback(
+    (catId) => {
+      pushNavHistory();
+      setSelectedCategoryNav(catId);
+      setSelectedLibraryCategoryId(catId);
+      setSelectedLibrarySeriesId(null);
+      setLibraryTab('categories');
+      setActiveTab('library');
+    },
+    [pushNavHistory]
+  );
+
+  const navigateToSeries = useCallback(
+    (seriesId) => {
+      pushNavHistory();
+      setSelectedLibrarySeriesId(seriesId);
+      setLibraryTab('series');
+      setActiveTab('library');
+    },
+    [pushNavHistory]
+  );
+
+  const canGoBack =
+    navHistoryCount > 0 ||
+    activeTab !== 'home' ||
+    selectedLibraryCategoryId !== null ||
+    selectedLibrarySeriesId !== null;
+
+  const goBack = useCallback(() => {
+    if (activeTab === 'library' && selectedLibrarySeriesId) {
+      const prev = navHistoryRef.current[navHistoryRef.current.length - 1];
+      if (prev && prev.activeTab !== 'library') {
+        navHistoryRef.current = navHistoryRef.current.slice(0, -1);
+        setNavHistoryCount(navHistoryRef.current.length);
+        setActiveTab(prev.activeTab);
+        setLibraryTab(prev.libraryTab);
+        setSelectedLibraryCategoryId(prev.selectedLibraryCategoryId);
+        setSelectedLibrarySeriesId(prev.selectedLibrarySeriesId);
+        return true;
+      }
+      setSelectedLibrarySeriesId(null);
+      return true;
+    }
+    if (activeTab === 'library' && selectedLibraryCategoryId) {
+      const prev = navHistoryRef.current[navHistoryRef.current.length - 1];
+      if (prev && prev.activeTab !== 'library') {
+        navHistoryRef.current = navHistoryRef.current.slice(0, -1);
+        setNavHistoryCount(navHistoryRef.current.length);
+        setActiveTab(prev.activeTab);
+        setLibraryTab(prev.libraryTab);
+        setSelectedLibraryCategoryId(prev.selectedLibraryCategoryId);
+        setSelectedLibrarySeriesId(prev.selectedLibrarySeriesId);
+        return true;
+      }
+      setSelectedLibraryCategoryId(null);
+      return true;
+    }
+    if (navHistoryRef.current.length > 0) {
+      const prev = navHistoryRef.current[navHistoryRef.current.length - 1];
+      navHistoryRef.current = navHistoryRef.current.slice(0, -1);
+      setNavHistoryCount(navHistoryRef.current.length);
+      setActiveTab(prev.activeTab);
+      setLibraryTab(prev.libraryTab);
+      setSelectedLibraryCategoryId(prev.selectedLibraryCategoryId);
+      setSelectedLibrarySeriesId(prev.selectedLibrarySeriesId);
+      return true;
+    }
+    if (activeTab !== 'home') {
+      setActiveTab('home');
+      return true;
+    }
+    return false;
+  }, [activeTab, selectedLibraryCategoryId, selectedLibrarySeriesId]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => goBack());
+    return () => sub.remove();
+  }, [goBack]);
 
   const completeOnboarding = () => {
     setHasCompletedOnboarding(true);
@@ -1060,13 +1159,20 @@ export const AppProvider = ({ children }) => {
       }
 
       const maxMsgId = lessons.reduce((max, l) => {
-        const mid = l.telegram_msg_id || 0;
-        return mid > max ? mid : max;
+        const mid = Number(l.telegram_msg_id || 0);
+        return mid > max && mid < 90000 ? mid : max;
       }, 0);
 
       const res = await checkTelegramChannelUpdates(maxMsgId);
       if (res && res.success) {
         setIsOffline(false);
+        if (Array.isArray(res.newSeries) && res.newSeries.length > 0) {
+          setSeries((prev) => {
+            const existing = new Set(prev.map((s) => s.id));
+            const uniqueNewSeries = res.newSeries.filter((s) => s?.id && !existing.has(s.id));
+            return uniqueNewSeries.length ? [...uniqueNewSeries, ...prev] : prev;
+          });
+        }
         if (res.newLessons.length > 0) {
           const count = addNewLessons(res.newLessons);
           setLastSyncResult({
@@ -1204,11 +1310,46 @@ export const AppProvider = ({ children }) => {
     [appVersionInfo.repo, installPendingAppUpdate, language]
   );
 
-  // Immediate multi-host proxy + cloud CDN discovery, offline check & auto-sync on startup
+  const [exportingAudioId, setExportingAudioId] = useState(null);
+
+  const exportLessonAudio = useCallback(
+    async (lessonOrId) => {
+      const targetItem =
+        typeof lessonOrId === 'object' && lessonOrId
+          ? lessonOrId
+          : lessons.find((l) => l.id === lessonOrId) || fatwas.find((f) => f.id === lessonOrId);
+      if (!targetItem) return false;
+      const targetId = targetItem.id;
+      setExportingAudioId(targetId);
+      try {
+        await exportAudioToDevice(targetItem, (pct) => {
+          setDownloadProgress((prev) => ({ ...prev, [targetId]: pct }));
+        });
+        refreshOfflineStorage();
+        return true;
+      } catch (err) {
+        const status = await checkProxyConnectivity();
+        showDownloadFallbackAlert(targetItem, status, err, false);
+        return false;
+      } finally {
+        setExportingAudioId(null);
+        setDownloadProgress((prev) => {
+          const next = { ...prev };
+          delete next[targetId];
+          return next;
+        });
+      }
+    },
+    [lessons, fatwas, refreshOfflineStorage, showDownloadFallbackAlert]
+  );
+
+  // Immediate multi-host proxy + cloud CDN discovery, offline check & auto-sync on startup + foreground
   const startupSyncDoneRef = React.useRef(false);
+  const lastForegroundSyncRef = React.useRef(0);
   useEffect(() => {
     if (startupSyncDoneRef.current) return;
     startupSyncDoneRef.current = true;
+    lastForegroundSyncRef.current = Date.now();
     Promise.allSettled([
       refreshRemoteMediaConfig(4000),
       probeReachableProxyOrigin(2200),
@@ -1217,13 +1358,27 @@ export const AppProvider = ({ children }) => {
     });
     const timer = setTimeout(() => {
       syncWithTelegram(false);
-    }, 3500);
+    }, 2500);
     const updateTimer = setTimeout(() => {
       checkForAppUpdates(true);
     }, 1800);
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        const now = Date.now();
+        if (now - lastForegroundSyncRef.current > 5 * 60 * 1000) {
+          lastForegroundSyncRef.current = now;
+          refreshRemoteMediaConfig(4000).finally(() => {
+            syncWithTelegram(false);
+          });
+        }
+      }
+    });
+
     return () => {
       clearTimeout(timer);
       clearTimeout(updateTimer);
+      appStateSub.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1238,7 +1393,9 @@ export const AppProvider = ({ children }) => {
     fontSize,
     setFontSize,
     activeTab,
-    setActiveTab,
+    setActiveTab: handleSetActiveTab,
+    canGoBack,
+    goBack,
     selectedCategoryNav,
     setSelectedCategoryNav,
     navigateToCategory,
@@ -1269,6 +1426,8 @@ export const AppProvider = ({ children }) => {
     toggleDownload,
     downloadWholeSeries,
     deleteDownload,
+    exportLessonAudio,
+    exportingAudioId,
     clearAllDownloads,
     clearAllOfflinePdfs,
     totalStorageMB,

@@ -18,6 +18,8 @@ export const DownloadsScreen = () => {
     downloadedIds,
     downloadedSizeMap,
     deleteDownload,
+    exportLessonAudio,
+    exportingAudioId,
     clearAllDownloads,
     clearAllOfflinePdfs,
     totalStorageMB,
@@ -370,6 +372,19 @@ export const DownloadsScreen = () => {
                       {item.speaker || item.scholar} • {getFormattedSize(item)} • Offline ✓
                     </Text>
                   </View>
+
+                  <TouchableOpacity
+                    style={styles.deleteBtn}
+                    onPress={() => exportLessonAudio(toPlayableAudio(item))}
+                    disabled={exportingAudioId === item.id}
+                    accessibilityLabel="Export audio to device"
+                  >
+                    <Ionicons
+                      name={exportingAudioId === item.id ? 'hourglass-outline' : 'share-outline'}
+                      size={20}
+                      color="#0D9488"
+                    />
+                  </TouchableOpacity>
 
                   <TouchableOpacity
                     style={styles.deleteBtn}
