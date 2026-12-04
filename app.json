@@ -2,7 +2,7 @@
   "expo": {
     "name": "የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ ትምህርቶች",
     "slug": "shaykh-latamo-lessons",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -14,9 +14,18 @@
     },
     "android": {
       "package": "com.abdilkerim.sehletmo",
-      "versionCode": 5,
+      "versionCode": 6,
       "permissions": [
-        "android.permission.REQUEST_INSTALL_PACKAGES"
+        "android.permission.REQUEST_INSTALL_PACKAGES",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.REQUEST_INSTALL_PACKAGES",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#042F2E",
@@ -50,7 +59,17 @@
       ]
     ],
     "extra": {
-      "githubRepo": "Abduworabe/SeHletmo"
+      "githubRepo": "Abduworabe/SeHletmo",
+      "eas": {
+        "projectId": "8fe9ea2e-db74-43ce-9c22-e1a73b563ff8"
+      }
+    },
+    "owner": "abduworabe",
+    "updates": {
+      "url": "https://u.expo.dev/8fe9ea2e-db74-43ce-9c22-e1a73b563ff8",
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
     }
   }
 }
