@@ -1386,6 +1386,11 @@ export const AppProvider = ({ children }) => {
     async (silent = false) => {
       setIsCheckingAppUpdate(true);
       try {
+        // First check lightweight ~3 MB EAS Over-The-Air update
+        const otaRes = await checkAndApplyExpoOtaUpdate();
+        if (otaRes?.updated) {
+          return { hasUpdate: false, otaApplied: true };
+        }
         const info = await checkGitHubAppUpdate();
         setAppUpdateInfo(info);
         if (!silent) {

@@ -9,6 +9,8 @@ import {
   SafeAreaView,
   Share,
   TextInput,
+  Switch,
+  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
@@ -40,15 +42,35 @@ export const ProfileModal = ({ visible, onClose }) => {
     language,
     theme,
     isRTL,
+    isUserDashboardVisible,
+    setIsUserDashboardVisible,
+    customGoals,
+    addCustomGoal,
+    incrementGoalProgress,
+    toggleGoalComplete,
+    deleteCustomGoal,
+    studyReminders,
+    updateStudyReminder,
   } = useApp();
 
   const isDark = theme === 'dark';
-  const [activeTab, setActiveTab] = useState('achievements'); // 'achievements' | 'categories' | 'series'
+  const [activeTab, setActiveTab] = useState('goals'); // 'goals' | 'achievements' | 'categories' | 'series' | 'help'
   const [showCertificate, setShowCertificate] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [draftName, setDraftName] = useState(user?.name || '');
+  const [showAllGoals, setShowAllGoals] = useState(false);
+  const [isAddingGoal, setIsAddingGoal] = useState(false);
+  const [newGoalTitle, setNewGoalTitle] = useState('');
+  const [newGoalTarget, setNewGoalTarget] = useState('1');
+  const [selectedHeatmapDay, setSelectedHeatmapDay] = useState(null);
 
-  if (!visible) return null;
+  const isModalVisible = Boolean(visible || isUserDashboardVisible);
+  const handleClose = () => {
+    if (onClose) onClose();
+    if (setIsUserDashboardVisible) setIsUserDashboardVisible(false);
+  };
+
+  if (!isModalVisible) return null;
 
   const currentRank = getStudentRank ? getStudentRank(userXP || 0) : { level: 1, name_am: 'ጀማሪ ጧሊብ', color: '#0D9488', minXp: 0, nextXp: 200, badge: '🥉' };
   const currentMinXp = currentRank.minXp || 0;
@@ -142,15 +164,15 @@ export const ProfileModal = ({ visible, onClose }) => {
 
   return (
     <Modal
-      visible={visible}
+      visible={isModalVisible}
       animationType="slide"
       presentationStyle="pageSheet"
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
     >
       <SafeAreaView style={[styles.container, isDark && styles.containerDark]}>
         {/* Top Header */}
         <View style={[styles.header, isDark && styles.headerDark, isRTL && styles.rtlRow]}>
-          <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+          <TouchableOpacity style={styles.closeBtn} onPress={handleClose}>
             <Ionicons name="close" size={24} color={isDark ? '#F8FAFC' : '#0F172A'} />
           </TouchableOpacity>
           <Text style={[styles.headerTitle, isDark && styles.textLight]}>
@@ -465,56 +487,197 @@ export const ProfileModal = ({ visible, onClose }) => {
             </View>
           </View>
 
-          {/* Tab Selector: Achievements | Categories | Series */}
-          <View style={[styles.segmentedTabBar, isDark && styles.segmentedTabBarDark, isRTL && styles.rtlRow]}>
-            <TouchableOpacity
-              style={[
-                styles.segmentItem,
-                activeTab === 'achievements' && styles.segmentItemActive,
-              ]}
-              onPress={() => setActiveTab('achievements')}
-            >
-              <Text
-                style={[
-                  styles.segmentText,
-                  activeTab === 'achievements' && styles.segmentTextActive,
-                ]}
-                numberOfLines={1}
+          {/* Unified Tab Selector: Goals & Graph | Badges | Subjects | Series | Help & Alerts */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginBottom: 14 }}
+            contentContainerStyle={[styles.segmentedTabBar, isDark && styles.segmentedTabBarDark, { marginBottom: 0, gap: 6 }]}
+          >
+            {[
+              { key: 'goals', label: language === 'am' ? '🎯 ግቦች & Graph' : '🎯 Goals & Graph' },
+              { key: 'achievements', label: `🏆 ${language === 'ar' ? 'الإنجازات' : language === 'am' ? 'ሜዳሊያዎች' : 'Badges'}` },
+              { key: 'categories', label: `📊 ${language === 'ar' ? 'الأقسام' : language === 'am' ? 'ምድቦች' : 'Subjects'}` },
+              { key: 'series', label: `📚 ${language === 'ar' ? 'السلاسل' : language === 'am' ? 'ኪታቦች' : 'Series'}` },
+              { key: 'help', label: language === 'am' ? '🔔 ማስታወሻ & Help' : '🔔 Reminders & Help' },
+            ].map((tb) => (
+              <TouchableOpacity
+                key={tb.key}
+                style={[styles.segmentItem, { paddingHorizontal: 12 }, activeTab === tb.key && styles.segmentItemActive]}
+                onPress={() => setActiveTab(tb.key)}
               >
-                🏆 {language === 'ar' ? 'الإنجازات' : language === 'am' ? 'ሜዳሊያዎች' : 'Badges'}
-              </Text>
-            </TouchableOpacity>
+                <Text
+                  style={[styles.segmentText, activeTab === tb.key && styles.segmentTextActive]}
+                  numberOfLines={1}
+                >
+                  {tb.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
 
-            <TouchableOpacity
-              style={[styles.segmentItem, activeTab === 'categories' && styles.segmentItemActive]}
-              onPress={() => setActiveTab('categories')}
-            >
-              <Text
-                style={[
-                  styles.segmentText,
-                  activeTab === 'categories' && styles.segmentTextActive,
-                ]}
-                numberOfLines={1}
-              >
-                📊 {language === 'ar' ? 'الأقسام' : language === 'am' ? 'ምድቦች' : 'Subjects'}
-              </Text>
-            </TouchableOpacity>
+          {/* Section 0: Today's Goals, Start New Goal & 16-Week GitHub Activity Heatmap */}
+          {activeTab === 'goals' && (
+            <View style={{ gap: 12, marginBottom: 18 }}>
+              <View style={[styles.seriesProgCard, isDark && styles.seriesProgCardDark]}>
+                <View style={[styles.seriesProgHeader, isRTL && styles.rtlRow]}>
+                  <Text style={[styles.seriesProgTitle, isDark && styles.textLight]}>
+                    {language === 'am' ? 'የ16 ሳምንት እንቅስቃሴ (Activity Graph)' : '16-Week Study Activity Graph'}
+                  </Text>
+                  <Text style={styles.seriesProgPercent}>
+                    {(listeningStats?.activeDates || []).length}d
+                  </Text>
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }}>
+                  <View style={{ flexDirection: 'row', gap: 4 }}>
+                    {Array.from({ length: 16 }).map((_, wIdx) => (
+                      <View key={wIdx} style={{ gap: 4 }}>
+                        {Array.from({ length: 7 }).map((__, dIdx) => {
+                          const delta = -(16 * 7 - 1) + (wIdx * 7 + dIdx);
+                          const dk = shiftDateKey(todayKey, delta);
+                          const mins = Number(dailyMap[dk] || 0);
+                          const bg =
+                            mins >= 45
+                              ? '#115E59'
+                              : mins >= 25
+                                ? '#0D9488'
+                                : mins >= 10
+                                  ? '#2DD4BF'
+                                  : mins > 0
+                                    ? '#99F6E4'
+                                    : isDark
+                                      ? '#0F172A'
+                                      : '#E2E8F0';
+                          return (
+                            <TouchableOpacity
+                              key={dk}
+                              onPress={() => setSelectedHeatmapDay({ dk, mins })}
+                              style={{
+                                width: 13,
+                                height: 13,
+                                borderRadius: 3,
+                                backgroundColor: bg,
+                                borderWidth: selectedHeatmapDay?.dk === dk ? 1.5 : 0,
+                                borderColor: '#F59E0B',
+                              }}
+                            />
+                          );
+                        })}
+                      </View>
+                    ))}
+                  </View>
+                </ScrollView>
+                <Text style={[styles.seriesProgCount, isDark && styles.textMutedDark, { marginTop: 8 }]}>
+                  {selectedHeatmapDay
+                    ? `${selectedHeatmapDay.dk}: ${selectedHeatmapDay.mins} min studied`
+                    : 'Tap any square to inspect daily study minutes'}
+                </Text>
+              </View>
 
-            <TouchableOpacity
-              style={[styles.segmentItem, activeTab === 'series' && styles.segmentItemActive]}
-              onPress={() => setActiveTab('series')}
-            >
-              <Text
-                style={[
-                  styles.segmentText,
-                  activeTab === 'series' && styles.segmentTextActive,
-                ]}
-                numberOfLines={1}
-              >
-                📚 {language === 'ar' ? 'السلاسل' : language === 'am' ? 'ኪታቦች' : 'Series'}
-              </Text>
-            </TouchableOpacity>
-          </View>
+              <View style={[styles.seriesProgCard, isDark && styles.seriesProgCardDark]}>
+                <View style={[styles.seriesProgHeader, { marginBottom: 8 }]}>
+                  <Text style={[styles.seriesProgTitle, isDark && styles.textLight, { flex: 1 }]}>
+                    {language === 'am' ? 'የዛሬ ግቦች (Today’s Goals)' : "Today's Goals"}
+                  </Text>
+                  <TouchableOpacity onPress={() => setShowAllGoals((p) => !p)} style={{ marginRight: 10 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#0D9488' }}>
+                      {showAllGoals ? 'Less' : `See All (${(customGoals || []).length})`}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => setIsAddingGoal((p) => !p)}>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#0D9488' }}>+ New Goal</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {isAddingGoal && (
+                  <View style={{ marginBottom: 10, gap: 6 }}>
+                    <TextInput
+                      style={[
+                        styles.editNameInput,
+                        isDark && styles.textLight,
+                        { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
+                      ]}
+                      value={newGoalTitle}
+                      onChangeText={setNewGoalTitle}
+                      placeholder="New goal (e.g., Memorize Surah Al-Mulk)"
+                      placeholderTextColor="#94A3B8"
+                    />
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TextInput
+                        style={[
+                          styles.editNameInput,
+                          isDark && styles.textLight,
+                          { width: 80, borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
+                        ]}
+                        value={newGoalTarget}
+                        onChangeText={setNewGoalTarget}
+                        keyboardType="number-pad"
+                        placeholder="Target"
+                        placeholderTextColor="#94A3B8"
+                      />
+                      <TouchableOpacity
+                        style={[styles.loginCtaBtn, { flex: 1, paddingVertical: 8 }]}
+                        onPress={() => {
+                          if (!newGoalTitle.trim()) return;
+                          addCustomGoal({ title: newGoalTitle.trim(), target: Number(newGoalTarget) || 1, unit: 'step' });
+                          setNewGoalTitle('');
+                          setNewGoalTarget('1');
+                          setIsAddingGoal(false);
+                        }}
+                      >
+                        <Text style={styles.loginCtaText}>Start Goal</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+
+                {(showAllGoals ? customGoals || [] : (customGoals || []).slice(0, 3)).map((g) => (
+                  <View
+                    key={g.id}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 8,
+                      paddingVertical: 8,
+                      borderTopWidth: 1,
+                      borderTopColor: isDark ? '#334155' : '#F1F5F9',
+                    }}
+                  >
+                    <TouchableOpacity onPress={() => toggleGoalComplete(g.id)}>
+                      <Ionicons
+                        name={g.completed ? 'checkbox' : 'square-outline'}
+                        size={20}
+                        color={g.completed ? '#0D9488' : '#94A3B8'}
+                      />
+                    </TouchableOpacity>
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          styles.seriesProgTitle,
+                          isDark && styles.textLight,
+                          g.completed && { textDecorationLine: 'line-through', color: '#94A3B8' },
+                        ]}
+                      >
+                        {language === 'am' ? g.title_am : language === 'ar' ? g.title_ar : g.title_en}
+                      </Text>
+                      <Text style={[styles.seriesProgCount, isDark && styles.textMutedDark]}>
+                        {g.progress || 0} / {g.target} {g.unit}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={{ backgroundColor: '#CCFBF1', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
+                      onPress={() => incrementGoalProgress(g.id, 1)}
+                    >
+                      <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0F766E' }}>+1</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => deleteCustomGoal(g.id)} style={{ padding: 4 }}>
+                      <Ionicons name="close" size={16} color="#94A3B8" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
 
           {/* Section A: Achievements Gallery with Live Progress Bars */}
           {activeTab === 'achievements' && (
@@ -709,6 +872,74 @@ export const ProfileModal = ({ visible, onClose }) => {
                     </TouchableOpacity>
                   );
                 })}
+            </View>
+          )}
+
+          {/* Section D: Reminders & Developer-Only Help Center */}
+          {activeTab === 'help' && (
+            <View style={{ gap: 12, marginBottom: 18 }}>
+              <View style={[styles.seriesProgCard, isDark && styles.seriesProgCardDark]}>
+                <Text style={[styles.seriesProgTitle, isDark && styles.textLight, { marginBottom: 8 }]}>
+                  {language === 'am' ? 'ማስታወሻዎች (Reminders)' : 'Daily Study & Quran Reminders'}
+                </Text>
+                {[
+                  { key: 'dailyStudy', label: 'Daily Lesson Reminder', icon: 'alarm-outline' },
+                  { key: 'quranMorning', label: 'Morning Quran Reading', icon: 'book-outline' },
+                  { key: 'fridayKahf', label: 'Friday Surah Al-Kahf', icon: 'sunny-outline' },
+                ].map((r) => {
+                  const cfg = studyReminders?.[r.key] || { enabled: false, time: '08:00' };
+                  return (
+                    <View
+                      key={r.key}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 10,
+                        paddingVertical: 8,
+                        borderTopWidth: 1,
+                        borderTopColor: isDark ? '#334155' : '#F1F5F9',
+                      }}
+                    >
+                      <Ionicons name={r.icon} size={18} color="#0D9488" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.seriesProgTitle, isDark && styles.textLight]}>{r.label}</Text>
+                        <Text style={[styles.seriesProgCount, isDark && styles.textMutedDark]}>Time: {cfg.time}</Text>
+                      </View>
+                      <Switch
+                        value={Boolean(cfg.enabled)}
+                        onValueChange={(val) => updateStudyReminder(r.key, { enabled: val })}
+                        trackColor={{ false: '#CBD5E1', true: '#5EEAD4' }}
+                        thumbColor={cfg.enabled ? '#0D9488' : '#F8FAFC'}
+                      />
+                    </View>
+                  );
+                })}
+              </View>
+
+              <View style={[styles.seriesProgCard, isDark && styles.seriesProgCardDark]}>
+                <Text style={[styles.seriesProgTitle, isDark && styles.textLight]}>
+                  Help Center & Direct Support
+                </Text>
+                <Text style={[styles.seriesProgCount, isDark && styles.textMutedDark, { marginTop: 4, marginBottom: 10 }]}>
+                  Developer & Support: Abdilkerim Juhar (AI Engineer)
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TouchableOpacity
+                    style={[styles.loginCtaBtn, { flex: 1 }]}
+                    onPress={() => Linking.openURL('mailto:abdilkerimjuhar@gmail.com?subject=SeHletmo%20App%20Support').catch(() => { })}
+                  >
+                    <Ionicons name="mail-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.loginCtaText}>Email Support</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.loginCtaBtn, { flex: 1, backgroundColor: '#0284C7' }]}
+                    onPress={() => Linking.openURL('tel:0982580952').catch(() => { })}
+                  >
+                    <Ionicons name="call-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.loginCtaText}>0982580952</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
             </View>
           )}
         </ScrollView>
