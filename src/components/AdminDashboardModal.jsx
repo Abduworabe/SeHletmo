@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
+import { useAudioPlayer } from '../context/AudioPlayerContext';
 
 const ADMIN_PASSCODE = '2026';
 
@@ -43,10 +44,17 @@ export const AdminDashboardModal = () => {
     adminGithubToken,
     setAdminGithubToken,
     adminAddCategory,
+    adminUpdateCategory,
     adminRemoveCategory,
     adminAddSeries,
+    adminUpdateSeries,
+    adminRemoveSeries,
     adminAddLesson,
+    adminUpdateLesson,
+    adminMoveLessonOrder,
     adminRemoveLesson,
+    adminAddPdf,
+    adminRemovePdf,
     getAdminUsersList,
     adminDeleteRegisteredUser,
     adminResetRegisteredUser,
@@ -54,34 +62,54 @@ export const AdminDashboardModal = () => {
     syncWithTelegram,
   } = useApp();
 
+  const { playLesson } = useAudioPlayer();
   const isDark = theme === 'dark';
+
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState('');
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'content' | 'categories' | 'users'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'lessons' | 'series' | 'categories' | 'books' | 'quality' | 'users'
   const [usersRefreshTick, setUsersRefreshTick] = useState(0);
+  const [isPublishing, setIsPublishing] = useState(false);
 
-  // Add Category Form
+  // Category Form (Create / Edit)
+  const [editingCatId, setEditingCatId] = useState(null);
   const [catNameAm, setCatNameAm] = useState('');
   const [catNameEn, setCatNameEn] = useState('');
   const [catIcon, setCatIcon] = useState('book');
   const [catColor, setCatColor] = useState('#0D9488');
 
-  // Add Series Form
+  // Series Form (Create / Edit / Order)
   const [selectedCatId, setSelectedCatId] = useState(categories?.[0]?.id || 'cat_muhadara');
+  const [editingSeriesId, setEditingSeriesId] = useState(null);
   const [seriesTitle, setSeriesTitle] = useState('');
+  const [seriesTeacher, setSeriesTeacher] = useState('የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ');
+  const [seriesPdfUrl, setSeriesPdfUrl] = useState('');
+  const [orderingSeriesId, setOrderingSeriesId] = useState(series?.[0]?.id || '');
 
-  // Add Lesson Form
+  // Lesson Form (Create / Edit)
+  const [editingLessonId, setEditingLessonId] = useState(null);
   const [selectedSeriesId, setSelectedSeriesId] = useState('');
   const [lessonTitle, setLessonTitle] = useState('');
+  const [lessonTeacher, setLessonTeacher] = useState('የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ');
+  const [lessonPart, setLessonPart] = useState('');
   const [lessonAudioUrl, setLessonAudioUrl] = useState('');
   const [lessonPdfUrl, setLessonPdfUrl] = useState('');
   const [lessonSearch, setLessonSearch] = useState('');
-  const [isPublishing, setIsPublishing] = useState(false);
+
+  // Books (PDF) Form
+  const [pdfTitle, setPdfTitle] = useState('');
+  const [pdfUrl, setPdfUrl] = useState('');
+  const [pdfLinkSeriesId, setPdfLinkSeriesId] = useState('');
 
   const registeredUsers = useMemo(() => {
     void usersRefreshTick;
     return getAdminUsersList ? getAdminUsersList() : [];
   }, [getAdminUsersList, usersRefreshTick]);
+
+  const seriesInSelectedCat = useMemo(
+    () => (series || []).filter((s) => !selectedCatId || s.categoryId === selectedCatId),
+    [series, selectedCatId]
+  );
 
   const filteredLessons = useMemo(() => {
     const q = lessonSearch.trim().toLowerCase();
@@ -92,11 +120,47 @@ export const AdminDashboardModal = () => {
         return (
           String(l.title_am || '').toLowerCase().includes(q) ||
           String(l.title_en || '').toLowerCase().includes(q) ||
-          String(l.title_ar || '').toLowerCase().includes(q)
+          String(l.speaker || '').toLowerCase().includes(q)
         );
       })
       .slice(0, 60);
   }, [lessons, selectedCatId, lessonSearch]);
+
+  const orderingLessons = useMemo(() => {
+    if (!orderingSeriesId) return [];
+    return (lessons || [])
+      .filter((l) => l.seriesId === orderingSeriesId)
+      .sort((a, b) => (a.part || 9999) - (b.part || 9999));
+  }, [lessons, orderingSeriesId]);
+
+  const qualityReport = useMemo(() => {
+    const seenTitles = new Map();
+    const duplicates = [];
+    const badAudio = [];
+    const unlinkedSeries = [];
+
+    for (const l of lessons || []) {
+      const key = String(l.title_am || l.title_en || '').trim().toLowerCase();
+      if (key) {
+        if (seenTitles.has(key)) {
+          duplicates.push({ duplicate: l, original: seenTitles.get(key) });
+        } else {
+          seenTitles.set(key, l);
+        }
+      }
+      if (!l.audio_url || !String(l.audio_url).startsWith('http')) {
+        badAudio.push(l);
+      }
+      if (!l.seriesId && !String(l.id || '').startsWith('fat_')) {
+        unlinkedSeries.push(l);
+      }
+    }
+    return {
+      duplicates: duplicates.slice(0, 30),
+      badAudio: badAudio.slice(0, 30),
+      unlinkedCount: unlinkedSeries.length,
+    };
+  }, [lessons]);
 
   if (!isAdminDashboardVisible) return null;
 
@@ -112,58 +176,132 @@ export const AdminDashboardModal = () => {
     }
   };
 
-  const handleAddCategory = () => {
+  const resetCategoryForm = () => {
+    setEditingCatId(null);
+    setCatNameAm('');
+    setCatNameEn('');
+    setCatIcon('book');
+    setCatColor('#0D9488');
+  };
+
+  const handleSaveCategory = () => {
     if (!catNameAm.trim() && !catNameEn.trim()) {
       Alert.alert('Required', 'Enter at least one category name.');
       return;
     }
-    const created = adminAddCategory({
+    const payload = {
       name_am: catNameAm.trim() || catNameEn.trim(),
       name_ar: catNameAm.trim() || catNameEn.trim(),
       name_en: catNameEn.trim() || catNameAm.trim(),
       icon: catIcon,
       color: catColor,
-    });
-    setCatNameAm('');
-    setCatNameEn('');
-    setSelectedCatId(created.id);
-    Alert.alert('Category Added', `${created.name_en} is now live in the Library.`);
+    };
+    if (editingCatId) {
+      adminUpdateCategory(editingCatId, payload);
+      Alert.alert('Category Updated', `${payload.name_en} updated.`);
+    } else {
+      const created = adminAddCategory(payload);
+      setSelectedCatId(created.id);
+      Alert.alert('Category Added', `${created.name_en} is now live.`);
+    }
+    resetCategoryForm();
   };
 
-  const handleAddSeries = () => {
+  const resetSeriesForm = () => {
+    setEditingSeriesId(null);
+    setSeriesTitle('');
+    setSeriesTeacher('የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ');
+    setSeriesPdfUrl('');
+  };
+
+  const handleSaveSeries = () => {
     if (!seriesTitle.trim()) {
-      Alert.alert('Required', 'Enter a series / kitab title.');
+      Alert.alert('Required', 'Enter a series / silsila title.');
       return;
     }
-    const created = adminAddSeries({
+    const payload = {
       categoryId: selectedCatId,
       title_am: seriesTitle.trim(),
       title_ar: seriesTitle.trim(),
       title_en: seriesTitle.trim(),
-    });
-    setSeriesTitle('');
-    setSelectedSeriesId(created.id);
-    Alert.alert('Series Created', `${created.title_en} added.`);
+      speaker: seriesTeacher.trim() || 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ',
+      book_pdf_url: seriesPdfUrl.trim() || null,
+    };
+    if (editingSeriesId) {
+      adminUpdateSeries(editingSeriesId, payload);
+      Alert.alert('Series Updated', `${payload.title_en} saved.`);
+    } else {
+      const created = adminAddSeries(payload);
+      setSelectedSeriesId(created.id);
+      setOrderingSeriesId(created.id);
+      Alert.alert('Series Created', `${created.title_en} added.`);
+    }
+    resetSeriesForm();
   };
 
-  const handleAddLesson = () => {
+  const resetLessonForm = () => {
+    setEditingLessonId(null);
+    setLessonTitle('');
+    setLessonTeacher('የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ');
+    setLessonPart('');
+    setLessonAudioUrl('');
+    setLessonPdfUrl('');
+  };
+
+  const handleSaveLesson = () => {
     if (!lessonTitle.trim() || !lessonAudioUrl.trim()) {
       Alert.alert('Required', 'Enter both lesson title and direct audio URL.');
       return;
     }
-    adminAddLesson({
+    const payload = {
       categoryId: selectedCatId,
       seriesId: selectedSeriesId || null,
+      part: lessonPart ? Number(lessonPart) : null,
       title_am: lessonTitle.trim(),
       title_ar: lessonTitle.trim(),
       title_en: lessonTitle.trim(),
+      speaker: lessonTeacher.trim() || 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ',
       audio_url: lessonAudioUrl.trim(),
       book_pdf_url: lessonPdfUrl.trim() || null,
+    };
+    if (editingLessonId) {
+      adminUpdateLesson(editingLessonId, payload);
+      Alert.alert('Lesson Updated', 'Changes saved.');
+    } else {
+      adminAddLesson(payload);
+      Alert.alert('Lesson Added', 'Lesson added! Publish live to push to all users.');
+    }
+    resetLessonForm();
+  };
+
+  const startEditLesson = (les) => {
+    setEditingLessonId(les.id);
+    setSelectedCatId(les.categoryId || 'cat_muhadara');
+    setSelectedSeriesId(les.seriesId || '');
+    setLessonTitle(les.title_am || les.title_en || '');
+    setLessonTeacher(les.speaker || 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ');
+    setLessonPart(les.part ? String(les.part) : '');
+    setLessonAudioUrl(les.audio_url || '');
+    setLessonPdfUrl(les.book_pdf_url || '');
+    setActiveTab('lessons');
+  };
+
+  const handleAddPdf = () => {
+    if (!pdfTitle.trim() || !pdfUrl.trim()) {
+      Alert.alert('Required', 'Enter PDF book title and URL.');
+      return;
+    }
+    adminAddPdf({
+      title_am: pdfTitle.trim(),
+      title_en: pdfTitle.trim(),
+      categoryId: selectedCatId,
+      pdf_url: pdfUrl.trim(),
+      linkedSeriesId: pdfLinkSeriesId || null,
     });
-    setLessonTitle('');
-    setLessonAudioUrl('');
-    setLessonPdfUrl('');
-    Alert.alert('Lesson Added', 'Lesson added immediately. Publish live to push to all users!');
+    setPdfTitle('');
+    setPdfUrl('');
+    setPdfLinkSeriesId('');
+    Alert.alert('Book Added', 'PDF book added and linked.');
   };
 
   const handlePublishLive = async () => {
@@ -171,10 +309,7 @@ export const AdminDashboardModal = () => {
     const jsonStr = JSON.stringify(payload, null, 2);
 
     if (!adminGithubToken.trim()) {
-      await Share.share({
-        message: jsonStr,
-        title: 'catalog_updates.json',
-      });
+      await Share.share({ message: jsonStr, title: 'catalog_updates.json' });
       return;
     }
 
@@ -195,7 +330,6 @@ export const AdminDashboardModal = () => {
         sha = meta?.sha;
       }
 
-      // UTF-8 safe base64 encode
       const bytes = new TextEncoder().encode(jsonStr);
       let bin = '';
       bytes.forEach((b) => {
@@ -239,7 +373,7 @@ export const AdminDashboardModal = () => {
           <View style={{ flex: 1 }}>
             <Text style={[styles.headerTitle, isDark && styles.textLight]}>Admin Control Center</Text>
             <Text style={[styles.headerSub, isDark && styles.textMutedDark]}>
-              Manage categories, lessons, live updates & users
+              Durus, Silsilas, Categories, Kutub, Quality & Users
             </Text>
           </View>
           {unlocked && (
@@ -257,7 +391,7 @@ export const AdminDashboardModal = () => {
               </View>
               <Text style={[styles.lockTitle, isDark && styles.textLight]}>Admin Verification</Text>
               <Text style={[styles.lockDesc, isDark && styles.textMutedDark]}>
-                Enter Admin Passcode (2026) to manage categories, audio lessons, and users.
+                Enter Admin Passcode (2026) to manage durus, series, categories, PDF books, quality & users.
               </Text>
               <TextInput
                 style={[styles.input, isDark && styles.inputDark, { width: '100%', textAlign: 'center', fontSize: 18, letterSpacing: 6 }]}
@@ -277,26 +411,31 @@ export const AdminDashboardModal = () => {
           </View>
         ) : (
           <>
-            {/* Admin Tab Bar */}
-            <View style={[styles.tabRow, isDark && styles.tabRowDark]}>
-              {[
-                { key: 'overview', label: 'Overview', icon: 'stats-chart' },
-                { key: 'content', label: 'Lessons', icon: 'musical-notes' },
-                { key: 'categories', label: 'Categories', icon: 'grid' },
-                { key: 'users', label: `Users (${registeredUsers.length})`, icon: 'people' },
-              ].map((tb) => {
-                const active = activeTab === tb.key;
-                return (
-                  <TouchableOpacity
-                    key={tb.key}
-                    style={[styles.tabChip, active && styles.tabChipActive]}
-                    onPress={() => setActiveTab(tb.key)}
-                  >
-                    <Ionicons name={tb.icon} size={14} color={active ? '#FFFFFF' : isDark ? '#94A3B8' : '#475569'} />
-                    <Text style={[styles.tabChipText, active && styles.tabChipTextActive]}>{tb.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
+            {/* Scrollable Admin Tabs */}
+            <View style={[styles.tabWrap, isDark && styles.tabRowDark]}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
+                {[
+                  { key: 'overview', label: 'Overview', icon: 'stats-chart' },
+                  { key: 'lessons', label: 'Durus', icon: 'musical-notes' },
+                  { key: 'series', label: 'Silsilas', icon: 'albums' },
+                  { key: 'categories', label: 'Categories', icon: 'grid' },
+                  { key: 'books', label: 'Kutub (PDF)', icon: 'book' },
+                  { key: 'quality', label: `Quality (${qualityReport.duplicates.length + qualityReport.badAudio.length})`, icon: 'checkmark-done' },
+                  { key: 'users', label: `Users (${registeredUsers.length})`, icon: 'people' },
+                ].map((tb) => {
+                  const active = activeTab === tb.key;
+                  return (
+                    <TouchableOpacity
+                      key={tb.key}
+                      style={[styles.tabChip, active && styles.tabChipActive]}
+                      onPress={() => setActiveTab(tb.key)}
+                    >
+                      <Ionicons name={tb.icon} size={14} color={active ? '#FFFFFF' : isDark ? '#94A3B8' : '#475569'} />
+                      <Text style={[styles.tabChipText, active && styles.tabChipTextActive]}>{tb.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
             </View>
 
             <ScrollView contentContainerStyle={styles.scrollContent}>
@@ -325,7 +464,7 @@ export const AdminDashboardModal = () => {
                       Publish Live Updates to All Users
                     </Text>
                     <Text style={[styles.helperText, isDark && styles.textMutedDark]}>
-                      Enter a GitHub Token (repo contents write) to push catalog_updates.json directly to main so all APK users receive new lessons automatically, or leave blank to export/share JSON.
+                      Enter a GitHub Token (repo contents write) to push catalog_updates.json to main so all APK users receive new lessons automatically, or leave blank to export/share JSON.
                     </Text>
                     <TextInput
                       style={[styles.input, isDark && styles.inputDark]}
@@ -349,11 +488,22 @@ export const AdminDashboardModal = () => {
                 </>
               )}
 
-              {activeTab === 'content' && (
+              {activeTab === 'lessons' && (
                 <>
                   <View style={[styles.card, isDark && styles.cardDark]}>
-                    <Text style={[styles.sectionTitle, isDark && styles.textLight]}>Select Category</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 8 }}>
+                    <View style={styles.rowBetween}>
+                      <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
+                        {editingLessonId ? 'Edit Audio Lesson' : 'Add Audio Lesson (Durus)'}
+                      </Text>
+                      {editingLessonId && (
+                        <TouchableOpacity onPress={resetLessonForm}>
+                          <Text style={{ color: '#EF4444', fontWeight: '700', fontSize: 12 }}>Cancel Edit</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+
+                    <Text style={[styles.subLabel, isDark && styles.textMutedDark]}>Category</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
                       {categories.map((c) => {
                         const sel = selectedCatId === c.id;
                         return (
@@ -373,23 +523,30 @@ export const AdminDashboardModal = () => {
                       })}
                     </ScrollView>
 
-                    <Text style={[styles.subLabel, isDark && styles.textMutedDark]}>Optional: Create New Series Here</Text>
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <TextInput
-                        style={[styles.input, isDark && styles.inputDark, { flex: 1, marginBottom: 0 }]}
-                        value={seriesTitle}
-                        onChangeText={setSeriesTitle}
-                        placeholder="New series / Kitab title..."
-                        placeholderTextColor="#94A3B8"
-                      />
-                      <TouchableOpacity style={styles.smallAddBtn} onPress={handleAddSeries}>
-                        <Ionicons name="add" size={20} color="#FFFFFF" />
+                    <Text style={[styles.subLabel, isDark && styles.textMutedDark]}>Series (Silsila)</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+                      <TouchableOpacity
+                        style={[styles.catPill, !selectedSeriesId && styles.catPillActive]}
+                        onPress={() => setSelectedSeriesId('')}
+                      >
+                        <Text style={[styles.catPillText, !selectedSeriesId && { color: '#FFFFFF' }]}>Single Lesson</Text>
                       </TouchableOpacity>
-                    </View>
-                  </View>
+                      {seriesInSelectedCat.map((s) => {
+                        const sel = selectedSeriesId === s.id;
+                        return (
+                          <TouchableOpacity
+                            key={s.id}
+                            style={[styles.catPill, sel && styles.catPillActive]}
+                            onPress={() => setSelectedSeriesId(s.id)}
+                          >
+                            <Text style={[styles.catPillText, sel && { color: '#FFFFFF' }]}>
+                              {s.title_am || s.title_en}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
 
-                  <View style={[styles.card, isDark && styles.cardDark]}>
-                    <Text style={[styles.sectionTitle, isDark && styles.textLight]}>Add New Lesson</Text>
                     <TextInput
                       style={[styles.input, isDark && styles.inputDark]}
                       value={lessonTitle}
@@ -397,6 +554,23 @@ export const AdminDashboardModal = () => {
                       placeholder="Lesson Title (Amharic / Arabic / English)"
                       placeholderTextColor="#94A3B8"
                     />
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TextInput
+                        style={[styles.input, isDark && styles.inputDark, { flex: 1 }]}
+                        value={lessonTeacher}
+                        onChangeText={setLessonTeacher}
+                        placeholder="Teacher (Ustaz / Shaykh)"
+                        placeholderTextColor="#94A3B8"
+                      />
+                      <TextInput
+                        style={[styles.input, isDark && styles.inputDark, { width: 80 }]}
+                        value={lessonPart}
+                        onChangeText={setLessonPart}
+                        placeholder="Part #"
+                        placeholderTextColor="#94A3B8"
+                        keyboardType="number-pad"
+                      />
+                    </View>
                     <TextInput
                       style={[styles.input, isDark && styles.inputDark]}
                       value={lessonAudioUrl}
@@ -409,37 +583,45 @@ export const AdminDashboardModal = () => {
                       style={[styles.input, isDark && styles.inputDark]}
                       value={lessonPdfUrl}
                       onChangeText={setLessonPdfUrl}
-                      placeholder="Optional PDF URL (https://...pdf)"
+                      placeholder="Linked Matn / PDF URL (optional)"
                       placeholderTextColor="#94A3B8"
                       autoCapitalize="none"
                     />
-                    <TouchableOpacity style={styles.primaryBtn} onPress={handleAddLesson}>
-                      <Ionicons name="add-circle-outline" size={18} color="#FFFFFF" />
-                      <Text style={styles.primaryBtnText}>Add Lesson to Category</Text>
+                    <TouchableOpacity style={styles.primaryBtn} onPress={handleSaveLesson}>
+                      <Ionicons name={editingLessonId ? 'save-outline' : 'add-circle-outline'} size={18} color="#FFFFFF" />
+                      <Text style={styles.primaryBtnText}>
+                        {editingLessonId ? 'Save Lesson Changes' : 'Add Lesson'}
+                      </Text>
                     </TouchableOpacity>
                   </View>
 
                   <View style={[styles.card, isDark && styles.cardDark]}>
                     <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
-                      Manage Lessons ({filteredLessons.length})
+                      Manage & Test Lessons ({filteredLessons.length})
                     </Text>
                     <TextInput
                       style={[styles.input, isDark && styles.inputDark]}
                       value={lessonSearch}
                       onChangeText={setLessonSearch}
-                      placeholder="Search lessons in this category..."
+                      placeholder="Search lessons or teacher..."
                       placeholderTextColor="#94A3B8"
                     />
                     {filteredLessons.map((les) => (
                       <View key={les.id} style={[styles.rowItem, isDark && styles.rowItemDark]}>
+                        <TouchableOpacity style={styles.testPlayBtn} onPress={() => playLesson(les)}>
+                          <Ionicons name="play" size={14} color="#FFFFFF" />
+                        </TouchableOpacity>
                         <View style={{ flex: 1 }}>
                           <Text style={[styles.rowTitle, isDark && styles.textLight]} numberOfLines={1}>
-                            {les.title_am || les.title_en}
+                            {les.part ? `#${les.part} ` : ''}{les.title_am || les.title_en}
                           </Text>
                           <Text style={[styles.rowSub, isDark && styles.textMutedDark]} numberOfLines={1}>
-                            {les.categoryId} • {les.id}
+                            {les.speaker || 'Shaykh'} • {les.categoryId}
                           </Text>
                         </View>
+                        <TouchableOpacity style={styles.deleteIconBtn} onPress={() => startEditLesson(les)}>
+                          <Ionicons name="create-outline" size={18} color="#0284C7" />
+                        </TouchableOpacity>
                         <TouchableOpacity
                           style={styles.deleteIconBtn}
                           onPress={() =>
@@ -457,10 +639,162 @@ export const AdminDashboardModal = () => {
                 </>
               )}
 
+              {activeTab === 'series' && (
+                <>
+                  <View style={[styles.card, isDark && styles.cardDark]}>
+                    <View style={styles.rowBetween}>
+                      <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
+                        {editingSeriesId ? 'Edit Series (Silsila)' : 'Create New Series (Silsila)'}
+                      </Text>
+                      {editingSeriesId && (
+                        <TouchableOpacity onPress={resetSeriesForm}>
+                          <Text style={{ color: '#EF4444', fontWeight: '700', fontSize: 12 }}>Cancel</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+                      {categories.map((c) => {
+                        const sel = selectedCatId === c.id;
+                        return (
+                          <TouchableOpacity
+                            key={c.id}
+                            style={[styles.catPill, sel && styles.catPillActive]}
+                            onPress={() => setSelectedCatId(c.id)}
+                          >
+                            <Text style={[styles.catPillText, sel && { color: '#FFFFFF' }]}>
+                              {language === 'am' ? c.name_am : c.name_en}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                    <TextInput
+                      style={[styles.input, isDark && styles.inputDark]}
+                      value={seriesTitle}
+                      onChangeText={setSeriesTitle}
+                      placeholder="Series / Kitab Title"
+                      placeholderTextColor="#94A3B8"
+                    />
+                    <TextInput
+                      style={[styles.input, isDark && styles.inputDark]}
+                      value={seriesTeacher}
+                      onChangeText={setSeriesTeacher}
+                      placeholder="Teacher Name"
+                      placeholderTextColor="#94A3B8"
+                    />
+                    <TextInput
+                      style={[styles.input, isDark && styles.inputDark]}
+                      value={seriesPdfUrl}
+                      onChangeText={setSeriesPdfUrl}
+                      placeholder="Linked Kitab PDF URL (optional)"
+                      placeholderTextColor="#94A3B8"
+                      autoCapitalize="none"
+                    />
+                    <TouchableOpacity style={styles.primaryBtn} onPress={handleSaveSeries}>
+                      <Ionicons name={editingSeriesId ? 'save-outline' : 'add-circle-outline'} size={18} color="#FFFFFF" />
+                      <Text style={styles.primaryBtnText}>{editingSeriesId ? 'Save Series' : 'Create Series'}</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={[styles.card, isDark && styles.cardDark]}>
+                    <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
+                      Order Lessons Inside a Series
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+                      {series.slice(0, 25).map((s) => {
+                        const sel = orderingSeriesId === s.id;
+                        return (
+                          <TouchableOpacity
+                            key={s.id}
+                            style={[styles.catPill, sel && styles.catPillActive]}
+                            onPress={() => setOrderingSeriesId(s.id)}
+                          >
+                            <Text style={[styles.catPillText, sel && { color: '#FFFFFF' }]}>
+                              {s.title_am || s.title_en}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+
+                    {orderingLessons.map((les, idx) => (
+                      <View key={les.id} style={[styles.rowItem, isDark && styles.rowItemDark]}>
+                        <Text style={[styles.partBadge]}>{les.part || idx + 1}</Text>
+                        <Text style={[styles.rowTitle, isDark && styles.textLight, { flex: 1 }]} numberOfLines={1}>
+                          {les.title_am || les.title_en}
+                        </Text>
+                        <TouchableOpacity
+                          style={styles.deleteIconBtn}
+                          onPress={() => adminMoveLessonOrder(orderingSeriesId, les.id, 'up')}
+                        >
+                          <Ionicons name="arrow-up" size={16} color="#0D9488" />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.deleteIconBtn}
+                          onPress={() => adminMoveLessonOrder(orderingSeriesId, les.id, 'down')}
+                        >
+                          <Ionicons name="arrow-down" size={16} color="#0D9488" />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+
+                  <View style={[styles.card, isDark && styles.cardDark]}>
+                    <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
+                      All Series ({series.length})
+                    </Text>
+                    {series.map((s) => (
+                      <View key={s.id} style={[styles.rowItem, isDark && styles.rowItemDark]}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.rowTitle, isDark && styles.textLight]} numberOfLines={1}>
+                            {s.title_am || s.title_en}
+                          </Text>
+                          <Text style={[styles.rowSub, isDark && styles.textMutedDark]}>
+                            {s.categoryId} • {s.book_pdf_url ? 'PDF Linked' : 'No PDF'}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.deleteIconBtn}
+                          onPress={() => {
+                            setEditingSeriesId(s.id);
+                            setSelectedCatId(s.categoryId || 'cat_muhadara');
+                            setSeriesTitle(s.title_am || s.title_en || '');
+                            setSeriesTeacher(s.speaker || 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ');
+                            setSeriesPdfUrl(s.book_pdf_url || '');
+                          }}
+                        >
+                          <Ionicons name="create-outline" size={18} color="#0284C7" />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.deleteIconBtn}
+                          onPress={() =>
+                            Alert.alert('Remove Series?', s.title_am || s.title_en, [
+                              { text: 'Cancel', style: 'cancel' },
+                              { text: 'Remove', style: 'destructive', onPress: () => adminRemoveSeries(s.id) },
+                            ])
+                          }
+                        >
+                          <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                </>
+              )}
+
               {activeTab === 'categories' && (
                 <>
                   <View style={[styles.card, isDark && styles.cardDark]}>
-                    <Text style={[styles.sectionTitle, isDark && styles.textLight]}>Add New Category</Text>
+                    <View style={styles.rowBetween}>
+                      <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
+                        {editingCatId ? 'Edit Category' : 'Add New Category'}
+                      </Text>
+                      {editingCatId && (
+                        <TouchableOpacity onPress={resetCategoryForm}>
+                          <Text style={{ color: '#EF4444', fontWeight: '700', fontSize: 12 }}>Cancel</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
                     <TextInput
                       style={[styles.input, isDark && styles.inputDark]}
                       value={catNameAm}
@@ -497,15 +831,15 @@ export const AdminDashboardModal = () => {
                         />
                       ))}
                     </View>
-                    <TouchableOpacity style={styles.primaryBtn} onPress={handleAddCategory}>
-                      <Ionicons name="add-circle-outline" size={18} color="#FFFFFF" />
-                      <Text style={styles.primaryBtnText}>Create Category</Text>
+                    <TouchableOpacity style={styles.primaryBtn} onPress={handleSaveCategory}>
+                      <Ionicons name={editingCatId ? 'save-outline' : 'add-circle-outline'} size={18} color="#FFFFFF" />
+                      <Text style={styles.primaryBtnText}>{editingCatId ? 'Save Category' : 'Create Category'}</Text>
                     </TouchableOpacity>
                   </View>
 
                   <View style={[styles.card, isDark && styles.cardDark]}>
                     <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
-                      All Categories ({categories.length})
+                      Manage Categories ({categories.length})
                     </Text>
                     {categories.map((cat) => (
                       <View key={cat.id} style={[styles.rowItem, isDark && styles.rowItemDark]}>
@@ -516,6 +850,18 @@ export const AdminDashboardModal = () => {
                           <Text style={[styles.rowTitle, isDark && styles.textLight]}>{cat.name_am || cat.name_en}</Text>
                           <Text style={[styles.rowSub, isDark && styles.textMutedDark]}>{cat.name_en}</Text>
                         </View>
+                        <TouchableOpacity
+                          style={styles.deleteIconBtn}
+                          onPress={() => {
+                            setEditingCatId(cat.id);
+                            setCatNameAm(cat.name_am || '');
+                            setCatNameEn(cat.name_en || '');
+                            setCatIcon(cat.icon || 'book');
+                            setCatColor(cat.color || '#0D9488');
+                          }}
+                        >
+                          <Ionicons name="create-outline" size={18} color="#0284C7" />
+                        </TouchableOpacity>
                         <TouchableOpacity
                           style={styles.deleteIconBtn}
                           onPress={() =>
@@ -530,6 +876,151 @@ export const AdminDashboardModal = () => {
                       </View>
                     ))}
                   </View>
+                </>
+              )}
+
+              {activeTab === 'books' && (
+                <>
+                  <View style={[styles.card, isDark && styles.cardDark]}>
+                    <Text style={[styles.sectionTitle, isDark && styles.textLight]}>Add & Link PDF Book (Kitab)</Text>
+                    <TextInput
+                      style={[styles.input, isDark && styles.inputDark]}
+                      value={pdfTitle}
+                      onChangeText={setPdfTitle}
+                      placeholder="Book / Mushaf Title"
+                      placeholderTextColor="#94A3B8"
+                    />
+                    <TextInput
+                      style={[styles.input, isDark && styles.inputDark]}
+                      value={pdfUrl}
+                      onChangeText={setPdfUrl}
+                      placeholder="Direct PDF URL (https://...pdf)"
+                      placeholderTextColor="#94A3B8"
+                      autoCapitalize="none"
+                    />
+                    <Text style={[styles.subLabel, isDark && styles.textMutedDark]}>Link to Series (optional)</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+                      <TouchableOpacity
+                        style={[styles.catPill, !pdfLinkSeriesId && styles.catPillActive]}
+                        onPress={() => setPdfLinkSeriesId('')}
+                      >
+                        <Text style={[styles.catPillText, !pdfLinkSeriesId && { color: '#FFFFFF' }]}>Standalone Book</Text>
+                      </TouchableOpacity>
+                      {series.slice(0, 20).map((s) => {
+                        const sel = pdfLinkSeriesId === s.id;
+                        return (
+                          <TouchableOpacity
+                            key={s.id}
+                            style={[styles.catPill, sel && styles.catPillActive]}
+                            onPress={() => setPdfLinkSeriesId(s.id)}
+                          >
+                            <Text style={[styles.catPillText, sel && { color: '#FFFFFF' }]}>
+                              {s.title_am || s.title_en}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                    <TouchableOpacity style={styles.primaryBtn} onPress={handleAddPdf}>
+                      <Ionicons name="document-attach-outline" size={18} color="#FFFFFF" />
+                      <Text style={styles.primaryBtnText}>Add & Link PDF Book</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={[styles.card, isDark && styles.cardDark]}>
+                    <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
+                      All PDF Books ({pdfs.length})
+                    </Text>
+                    {pdfs.slice(0, 50).map((pdf) => (
+                      <View key={pdf.id} style={[styles.rowItem, isDark && styles.rowItemDark]}>
+                        <Ionicons name="document-text" size={20} color="#DC2626" />
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.rowTitle, isDark && styles.textLight]} numberOfLines={1}>
+                            {pdf.title_am || pdf.title_en}
+                          </Text>
+                          <Text style={[styles.rowSub, isDark && styles.textMutedDark]} numberOfLines={1}>
+                            {pdf.categoryId} • {pdf.size_mb || 2} MB
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.deleteIconBtn}
+                          onPress={() =>
+                            Alert.alert('Remove PDF?', pdf.title_am || pdf.title_en, [
+                              { text: 'Cancel', style: 'cancel' },
+                              { text: 'Remove', style: 'destructive', onPress: () => adminRemovePdf(pdf.id) },
+                            ])
+                          }
+                        >
+                          <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                </>
+              )}
+
+              {activeTab === 'quality' && (
+                <>
+                  <View style={[styles.card, isDark && styles.cardDark]}>
+                    <Text style={[styles.sectionTitle, isDark && styles.textLight]}>Catalog Quality Check</Text>
+                    <Text style={[styles.helperText, isDark && styles.textMutedDark]}>
+                      Duplicate titles: {qualityReport.duplicates.length} • Missing/broken audio URLs: {qualityReport.badAudio.length} • Standalone lessons (no series): {qualityReport.unlinkedCount}
+                    </Text>
+                  </View>
+
+                  {qualityReport.duplicates.length > 0 && (
+                    <View style={[styles.card, isDark && styles.cardDark]}>
+                      <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
+                        Duplicate Titles ({qualityReport.duplicates.length})
+                      </Text>
+                      {qualityReport.duplicates.map(({ duplicate }) => (
+                        <View key={duplicate.id} style={[styles.rowItem, isDark && styles.rowItemDark]}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.rowTitle, isDark && styles.textLight]} numberOfLines={1}>
+                              {duplicate.title_am || duplicate.title_en}
+                            </Text>
+                            <Text style={[styles.rowSub, isDark && styles.textMutedDark]}>{duplicate.id}</Text>
+                          </View>
+                          <TouchableOpacity style={styles.deleteIconBtn} onPress={() => startEditLesson(duplicate)}>
+                            <Ionicons name="create-outline" size={18} color="#0284C7" />
+                          </TouchableOpacity>
+                          <TouchableOpacity style={styles.deleteIconBtn} onPress={() => adminRemoveLesson(duplicate.id)}>
+                            <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
+                  {qualityReport.badAudio.length > 0 && (
+                    <View style={[styles.card, isDark && styles.cardDark]}>
+                      <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
+                        Broken / Missing Audio ({qualityReport.badAudio.length})
+                      </Text>
+                      {qualityReport.badAudio.map((les) => (
+                        <View key={les.id} style={[styles.rowItem, isDark && styles.rowItemDark]}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.rowTitle, isDark && styles.textLight]} numberOfLines={1}>
+                              {les.title_am || les.title_en}
+                            </Text>
+                            <Text style={[styles.rowSub, isDark && styles.textMutedDark]}>No valid HTTP audio URL</Text>
+                          </View>
+                          <TouchableOpacity style={styles.deleteIconBtn} onPress={() => startEditLesson(les)}>
+                            <Ionicons name="create-outline" size={18} color="#0284C7" />
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
+                  {qualityReport.duplicates.length === 0 && qualityReport.badAudio.length === 0 && (
+                    <View style={[styles.card, isDark && styles.cardDark, { alignItems: 'center' }]}>
+                      <Ionicons name="checkmark-circle" size={44} color="#0D9488" />
+                      <Text style={[styles.sectionTitle, isDark && styles.textLight, { marginTop: 8 }]}>
+                        All Audio Links & Titles Look Clean!
+                      </Text>
+                    </View>
+                  )}
                 </>
               )}
 
@@ -635,28 +1126,29 @@ const styles = StyleSheet.create({
   },
   lockTitle: { fontSize: 19, fontWeight: '800', color: '#0F172A', marginBottom: 6 },
   lockDesc: { fontSize: 13, color: '#64748B', textAlign: 'center', marginBottom: 16 },
+  tabWrap: {
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
   tabRow: {
     flexDirection: 'row',
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 6,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
   },
   tabRowDark: { backgroundColor: '#1E293B', borderBottomColor: '#334155' },
   tabChip: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
+    gap: 5,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 10,
     backgroundColor: '#F1F5F9',
   },
   tabChipActive: { backgroundColor: '#0D9488' },
-  tabChipText: { fontSize: 11.5, fontWeight: '700', color: '#475569' },
+  tabChipText: { fontSize: 12, fontWeight: '700', color: '#475569' },
   tabChipTextActive: { color: '#FFFFFF' },
   scrollContent: { padding: 14, gap: 14, paddingBottom: 36 },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -681,6 +1173,7 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   cardDark: { backgroundColor: '#1E293B', borderColor: '#334155' },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { fontSize: 15.5, fontWeight: '800', color: '#0F172A', marginBottom: 8 },
   helperText: { fontSize: 12.5, color: '#64748B', marginBottom: 12, lineHeight: 18 },
   subLabel: { fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 6, marginTop: 4 },
@@ -708,13 +1201,6 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   primaryBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  smallAddBtn: {
-    backgroundColor: '#0D9488',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   catPill: {
     paddingHorizontal: 12,
     paddingVertical: 7,
@@ -727,7 +1213,7 @@ const styles = StyleSheet.create({
   rowItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
@@ -735,7 +1221,26 @@ const styles = StyleSheet.create({
   rowItemDark: { borderBottomColor: '#334155' },
   rowTitle: { fontSize: 13.5, fontWeight: '700', color: '#0F172A' },
   rowSub: { fontSize: 11.5, color: '#64748B', marginTop: 2 },
-  deleteIconBtn: { padding: 8 },
+  deleteIconBtn: { padding: 6 },
+  testPlayBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#0D9488',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  partBadge: {
+    minWidth: 26,
+    textAlign: 'center',
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0F766E',
+    backgroundColor: '#CCFBF1',
+    paddingVertical: 3,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+  },
   catBadge: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   pickerRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   iconChoice: {

@@ -129,10 +129,15 @@ export const AppProvider = ({ children }) => {
   // Catalog data (include any previously synced offline-persisted lessons)
   const [syncedLessons, setSyncedLessons] = useState(saved.syncedLessons || []);
   const [adminCategories, setAdminCategories] = useState(saved.adminCategories || []);
+  const [adminCategoryOverrides, setAdminCategoryOverrides] = useState(saved.adminCategoryOverrides || {});
   const [removedCategoryIds, setRemovedCategoryIds] = useState(saved.removedCategoryIds || []);
   const [adminSeries, setAdminSeries] = useState(saved.adminSeries || []);
+  const [adminSeriesOverrides, setAdminSeriesOverrides] = useState(saved.adminSeriesOverrides || {});
   const [removedSeriesIds, setRemovedSeriesIds] = useState(saved.removedSeriesIds || []);
+  const [adminLessonOverrides, setAdminLessonOverrides] = useState(saved.adminLessonOverrides || {});
   const [removedLessonIds, setRemovedLessonIds] = useState(saved.removedLessonIds || []);
+  const [adminPdfs, setAdminPdfs] = useState(saved.adminPdfs || []);
+  const [removedPdfIds, setRemovedPdfIds] = useState(saved.removedPdfIds || []);
   const [adminGithubToken, setAdminGithubToken] = useState(saved.adminGithubToken || '');
 
   const [isAdminDashboardVisible, setIsAdminDashboardVisible] = useState(false);
@@ -143,40 +148,40 @@ export const AppProvider = ({ children }) => {
     Array.isArray(saved.customGoals) && saved.customGoals.length > 0
       ? saved.customGoals
       : [
-          {
-            id: 'goal_daily_listen',
-            title_am: 'በቀን 30 ደቂቃ ደርስ ማዳመጥ',
-            title_ar: 'الاستماع للدرس ٣٠ دقيقة يومياً',
-            title_en: 'Listen to 30 mins of lessons',
-            target: 30,
-            progress: 0,
-            unit: 'min',
-            completed: false,
-            category: 'audio',
-          },
-          {
-            id: 'goal_quran_ayahs',
-            title_am: '10 የቁርኣን አያዎችን መቅራት',
-            title_ar: 'قراءة ١٠ آيات من القرآن',
-            title_en: 'Read 10 Quran Ayahs',
-            target: 10,
-            progress: 0,
-            unit: 'ayah',
-            completed: false,
-            category: 'quran',
-          },
-          {
-            id: 'goal_complete_lesson',
-            title_am: '1 ተከታታይ ደርስ ማጠናቀቅ',
-            title_ar: 'إتمام درس علمي واحد',
-            title_en: 'Complete 1 lesson today',
-            target: 1,
-            progress: 0,
-            unit: 'lesson',
-            completed: false,
-            category: 'lesson',
-          },
-        ]
+        {
+          id: 'goal_daily_listen',
+          title_am: 'በቀን 30 ደቂቃ ደርስ ማዳመጥ',
+          title_ar: 'الاستماع للدرس ٣٠ دقيقة يومياً',
+          title_en: 'Listen to 30 mins of lessons',
+          target: 30,
+          progress: 0,
+          unit: 'min',
+          completed: false,
+          category: 'audio',
+        },
+        {
+          id: 'goal_quran_ayahs',
+          title_am: '10 የቁርኣን አያዎችን መቅራት',
+          title_ar: 'قراءة ١٠ آيات من القرآن',
+          title_en: 'Read 10 Quran Ayahs',
+          target: 10,
+          progress: 0,
+          unit: 'ayah',
+          completed: false,
+          category: 'quran',
+        },
+        {
+          id: 'goal_complete_lesson',
+          title_am: '1 ተከታታይ ደርስ ማጠናቀቅ',
+          title_ar: 'إتمام درس علمي واحد',
+          title_en: 'Complete 1 lesson today',
+          target: 1,
+          progress: 0,
+          unit: 'lesson',
+          completed: false,
+          category: 'lesson',
+        },
+      ]
   );
 
   const [studyReminders, setStudyReminders] = useState(() => ({
@@ -194,8 +199,11 @@ export const AppProvider = ({ children }) => {
   const [categories, setCategories] = useState(() => {
     const extra = saved.syncedLessons || [];
     const admCats = saved.adminCategories || [];
+    const catOv = saved.adminCategoryOverrides || {};
     const rmSet = new Set(saved.removedCategoryIds || []);
-    const base = [...INITIAL_CATEGORIES, ...admCats].filter((c) => !rmSet.has(c.id));
+    const base = [...INITIAL_CATEGORIES, ...admCats]
+      .filter((c) => !rmSet.has(c.id))
+      .map((c) => (catOv[c.id] ? { ...c, ...catOv[c.id] } : c));
     if (!extra.length) return base;
     return base.map((cat) => ({
       ...cat,
@@ -204,16 +212,25 @@ export const AppProvider = ({ children }) => {
   });
   const [series, setSeries] = useState(() => {
     const rmSet = new Set(saved.removedSeriesIds || []);
-    return [...(saved.adminSeries || []), ...INITIAL_SERIES].filter((s) => !rmSet.has(s.id));
+    const serOv = saved.adminSeriesOverrides || {};
+    return [...(saved.adminSeries || []), ...INITIAL_SERIES]
+      .filter((s) => !rmSet.has(s.id))
+      .map((s) => (serOv[s.id] ? { ...s, ...serOv[s.id] } : s));
   });
   const [lessons, setLessons] = useState(() => {
     const extra = saved.syncedLessons || [];
+    const lesOv = saved.adminLessonOverrides || {};
     const rmSet = new Set(saved.removedLessonIds || []);
     const baseIds = new Set(INITIAL_LESSONS.map((l) => l.id));
     const uniqueExtra = extra.filter((l) => !baseIds.has(l.id));
-    return [...uniqueExtra, ...INITIAL_LESSONS].filter((l) => !rmSet.has(l.id));
+    return [...uniqueExtra, ...INITIAL_LESSONS]
+      .filter((l) => !rmSet.has(l.id))
+      .map((l) => (lesOv[l.id] ? { ...l, ...lesOv[l.id] } : l));
   });
-  const [pdfs] = useState(INITIAL_PDFS);
+  const [pdfs, setPdfs] = useState(() => {
+    const rmSet = new Set(saved.removedPdfIds || []);
+    return [...(saved.adminPdfs || []), ...INITIAL_PDFS].filter((p) => !rmSet.has(p.id));
+  });
   const [fatwas] = useState(INITIAL_FATWAS);
   const [schedule] = useState(INITIAL_SCHEDULE);
 
@@ -323,10 +340,15 @@ export const AppProvider = ({ children }) => {
         notificationTopics,
         syncedLessons,
         adminCategories,
+        adminCategoryOverrides,
         removedCategoryIds,
         adminSeries,
+        adminSeriesOverrides,
         removedSeriesIds,
+        adminLessonOverrides,
         removedLessonIds,
+        adminPdfs,
+        removedPdfIds,
         adminGithubToken,
         customGoals,
         studyReminders,
@@ -359,10 +381,15 @@ export const AppProvider = ({ children }) => {
     notificationTopics,
     syncedLessons,
     adminCategories,
+    adminCategoryOverrides,
     removedCategoryIds,
     adminSeries,
+    adminSeriesOverrides,
     removedSeriesIds,
+    adminLessonOverrides,
     removedLessonIds,
+    adminPdfs,
+    removedPdfIds,
     adminGithubToken,
     customGoals,
     studyReminders,
@@ -1568,27 +1595,43 @@ export const AppProvider = ({ children }) => {
     return newCat;
   }, []);
 
+  const adminUpdateCategory = useCallback((catId, updates) => {
+    setAdminCategoryOverrides((prev) => ({ ...prev, [catId]: { ...(prev[catId] || {}), ...updates } }));
+    setAdminCategories((prev) => prev.map((c) => (c.id === catId ? { ...c, ...updates } : c)));
+    setCategories((prev) => prev.map((c) => (c.id === catId ? { ...c, ...updates } : c)));
+  }, []);
+
   const adminRemoveCategory = useCallback((catId) => {
     setRemovedCategoryIds((prev) => (prev.includes(catId) ? prev : [...prev, catId]));
     setAdminCategories((prev) => prev.filter((c) => c.id !== catId));
     setCategories((prev) => prev.filter((c) => c.id !== catId));
   }, []);
 
-  const adminAddSeries = useCallback(({ categoryId, title_am, title_ar, title_en, book_pdf_url = null }) => {
-    const newSer = {
-      id: `ser_custom_${Date.now()}`,
-      categoryId: categoryId || 'cat_muhadara',
-      title_am: title_am || title_en || 'New Series',
-      title_ar: title_ar || title_am || 'سلسلة جديدة',
-      title_en: title_en || title_am || 'New Series',
-      speaker: 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ',
-      total_parts: 0,
-      book_pdf_url,
-      isCustom: true,
-    };
-    setAdminSeries((prev) => [newSer, ...prev]);
-    setSeries((prev) => [newSer, ...prev]);
-    return newSer;
+  const adminAddSeries = useCallback(
+    ({ categoryId, title_am, title_ar, title_en, speaker, book_pdf_url = null, book_title = null }) => {
+      const newSer = {
+        id: `ser_custom_${Date.now()}`,
+        categoryId: categoryId || 'cat_muhadara',
+        title_am: title_am || title_en || 'New Series',
+        title_ar: title_ar || title_am || 'سلسلة جديدة',
+        title_en: title_en || title_am || 'New Series',
+        speaker: speaker || 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ',
+        total_parts: 0,
+        book_pdf_url,
+        book_title,
+        isCustom: true,
+      };
+      setAdminSeries((prev) => [newSer, ...prev]);
+      setSeries((prev) => [newSer, ...prev]);
+      return newSer;
+    },
+    []
+  );
+
+  const adminUpdateSeries = useCallback((seriesId, updates) => {
+    setAdminSeriesOverrides((prev) => ({ ...prev, [seriesId]: { ...(prev[seriesId] || {}), ...updates } }));
+    setAdminSeries((prev) => prev.map((s) => (s.id === seriesId ? { ...s, ...updates } : s)));
+    setSeries((prev) => prev.map((s) => (s.id === seriesId ? { ...s, ...updates } : s)));
   }, []);
 
   const adminRemoveSeries = useCallback((seriesId) => {
@@ -1598,20 +1641,33 @@ export const AppProvider = ({ children }) => {
   }, []);
 
   const adminAddLesson = useCallback(
-    ({ categoryId, seriesId = null, title_am, title_ar, title_en, audio_url, book_pdf_url = null, duration_sec = 1800 }) => {
+    ({
+      categoryId,
+      seriesId = null,
+      part = null,
+      title_am,
+      title_ar,
+      title_en,
+      speaker,
+      audio_url,
+      book_pdf_url = null,
+      book_title = null,
+      duration_sec = 1800,
+    }) => {
       const msgId = Math.floor(100000 + Math.random() * 800000);
       const newLesson = {
         id: `les_adm_${Date.now()}`,
         seriesId: seriesId || null,
         categoryId: categoryId || 'cat_muhadara',
-        part: null,
+        part: part ? Number(part) : null,
         title_am: title_am || title_en || 'New Lesson',
         title_ar: title_ar || title_am || 'درس جديد',
         title_en: title_en || title_am || 'New Lesson',
-        speaker: 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ',
+        speaker: speaker || 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ',
         audio_url: audio_url || '',
         telegram_msg_id: msgId,
         book_pdf_url,
+        book_title,
         duration_sec: Number(duration_sec) || 1800,
         size_mb: 12.0,
         published_at: new Date().toISOString().split('T')[0],
@@ -1624,10 +1680,85 @@ export const AppProvider = ({ children }) => {
     [addNewLessons]
   );
 
+  const adminUpdateLesson = useCallback((lessonId, updates) => {
+    setAdminLessonOverrides((prev) => ({ ...prev, [lessonId]: { ...(prev[lessonId] || {}), ...updates } }));
+    setSyncedLessons((prev) => prev.map((l) => (l.id === lessonId ? { ...l, ...updates } : l)));
+    setLessons((prev) => {
+      const next = prev.map((l) => (l.id === lessonId ? { ...l, ...updates } : l));
+      lessonsRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const adminMoveLessonOrder = useCallback((seriesId, lessonId, direction = 'up') => {
+    const serLessons = (lessonsRef.current || [])
+      .filter((l) => l.seriesId === seriesId)
+      .sort((a, b) => (a.part || 9999) - (b.part || 9999));
+    const idx = serLessons.findIndex((l) => l.id === lessonId);
+    if (idx < 0) return;
+    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (swapIdx < 0 || swapIdx >= serLessons.length) return;
+
+    const curr = serLessons[idx];
+    const target = serLessons[swapIdx];
+    const currPart = curr.part || idx + 1;
+    const targetPart = target.part || swapIdx + 1;
+
+    setAdminLessonOverrides((prev) => ({
+      ...prev,
+      [curr.id]: { ...(prev[curr.id] || {}), part: targetPart },
+      [target.id]: { ...(prev[target.id] || {}), part: currPart },
+    }));
+    setLessons((prev) => {
+      const next = prev.map((l) => {
+        if (l.id === curr.id) return { ...l, part: targetPart };
+        if (l.id === target.id) return { ...l, part: currPart };
+        return l;
+      });
+      lessonsRef.current = next;
+      return next;
+    });
+  }, []);
+
   const adminRemoveLesson = useCallback((lessonId) => {
     setRemovedLessonIds((prev) => (prev.includes(lessonId) ? prev : [...prev, lessonId]));
     setSyncedLessons((prev) => prev.filter((l) => l.id !== lessonId));
-    setLessons((prev) => prev.filter((l) => l.id !== lessonId));
+    setLessons((prev) => {
+      const next = prev.filter((l) => l.id !== lessonId);
+      lessonsRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const adminAddPdf = useCallback(
+    ({ title_am, title_en, categoryId = 'cat_muhadara', pdf_url, linkedSeriesId = null, linkedLessonId = null }) => {
+      const newPdf = {
+        id: `pdf_adm_${Date.now()}`,
+        categoryId,
+        title_am: title_am || title_en || 'New Kitab PDF',
+        title_ar: title_am || title_en || 'كتاب جديد',
+        title_en: title_en || title_am || 'New Kitab PDF',
+        pdf_url,
+        size_mb: 2.5,
+        isAdminAdded: true,
+      };
+      setAdminPdfs((prev) => [newPdf, ...prev]);
+      setPdfs((prev) => [newPdf, ...prev]);
+      if (linkedSeriesId) {
+        adminUpdateSeries(linkedSeriesId, { book_pdf_url: pdf_url, book_title: newPdf.title_am });
+      }
+      if (linkedLessonId) {
+        adminUpdateLesson(linkedLessonId, { book_pdf_url: pdf_url, book_title: newPdf.title_am });
+      }
+      return newPdf;
+    },
+    [adminUpdateLesson, adminUpdateSeries]
+  );
+
+  const adminRemovePdf = useCallback((pdfId) => {
+    setRemovedPdfIds((prev) => (prev.includes(pdfId) ? prev : [...prev, pdfId]));
+    setAdminPdfs((prev) => prev.filter((p) => p.id !== pdfId));
+    setPdfs((prev) => prev.filter((p) => p.id !== pdfId));
   }, []);
 
   const getAdminUsersList = useCallback(() => {
@@ -1800,11 +1931,17 @@ export const AppProvider = ({ children }) => {
     adminGithubToken,
     setAdminGithubToken,
     adminAddCategory,
+    adminUpdateCategory,
     adminRemoveCategory,
     adminAddSeries,
+    adminUpdateSeries,
     adminRemoveSeries,
     adminAddLesson,
+    adminUpdateLesson,
+    adminMoveLessonOrder,
     adminRemoveLesson,
+    adminAddPdf,
+    adminRemovePdf,
     getAdminUsersList,
     adminDeleteRegisteredUser,
     adminResetRegisteredUser,
