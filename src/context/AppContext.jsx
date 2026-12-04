@@ -96,6 +96,9 @@ export const AppProvider = ({ children }) => {
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(
     typeof saved.hasCompletedOnboarding === 'boolean' ? saved.hasCompletedOnboarding : true
   );
+  const [hasSeenWelcomeSplash, setHasSeenWelcomeSplash] = useState(
+    Boolean(saved.hasSeenWelcomeSplash)
+  );
   const [isOffline, setIsOffline] = useState(false);
 
   // User Profile & Authentication (Offline Local Accounts + Guest Profile)
@@ -345,6 +348,7 @@ export const AppProvider = ({ children }) => {
         customProxyOrigin,
         isWifiOnly,
         hasCompletedOnboarding,
+        hasSeenWelcomeSplash,
         user,
         ...progressSnapshot,
         notificationTopics,
@@ -381,6 +385,7 @@ export const AppProvider = ({ children }) => {
     customProxyOrigin,
     isWifiOnly,
     hasCompletedOnboarding,
+    hasSeenWelcomeSplash,
     user,
     completedLessonIds,
     unlockedAchievementIds,
@@ -530,6 +535,10 @@ export const AppProvider = ({ children }) => {
   const resetOnboarding = () => {
     setHasCompletedOnboarding(false);
   };
+
+  const markWelcomeSplashSeen = useCallback(() => {
+    setHasSeenWelcomeSplash(true);
+  }, []);
 
   const toggleFavorite = (id) => {
     setFavoriteIds((prev) => {
@@ -1915,6 +1924,8 @@ export const AppProvider = ({ children }) => {
     hasCompletedOnboarding,
     completeOnboarding,
     resetOnboarding,
+    hasSeenWelcomeSplash,
+    markWelcomeSplashSeen,
     categories,
     series,
     lessons,
