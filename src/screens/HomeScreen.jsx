@@ -97,6 +97,9 @@ export const HomeScreen = ({ onOpenProfile }) => {
     isSyncing,
     lastSyncResult,
     syncWithTelegram,
+    setIsQuranMushafVisible,
+    setIsUserDashboardVisible,
+    setIsAdminDashboardVisible,
   } = useApp();
 
   const { playLesson, currentLesson, isPlaying } = useAudioPlayer();
@@ -464,6 +467,81 @@ export const HomeScreen = ({ onOpenProfile }) => {
                   : language === 'am'
                     ? 'አድስ (Sync)'
                     : 'Sync'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Quick Feature Hub: Quran Mushaf, Student Dashboard & Admin */}
+      <View
+        style={{
+          flexDirection: isRTL ? 'row-reverse' : 'row',
+          gap: 8,
+          marginBottom: 14,
+        }}
+      >
+        <TouchableOpacity
+          style={{
+            flex: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            paddingVertical: 11,
+            paddingHorizontal: 8,
+            borderRadius: 12,
+            backgroundColor: '#0D9488',
+          }}
+          onPress={() => setIsQuranMushafVisible(true)}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="book" size={16} color="#FFFFFF" />
+          <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '700' }} numberOfLines={1}>
+            {language === 'am' ? 'ሙስሐፍ (Quran)' : language === 'ar' ? 'المصحف' : 'Quran Mushaf'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={{
+            flex: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            paddingVertical: 11,
+            paddingHorizontal: 8,
+            borderRadius: 12,
+            backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
+            borderWidth: 1,
+            borderColor: isDark ? '#334155' : '#CBD5E1',
+          }}
+          onPress={() => setIsUserDashboardVisible(true)}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="stats-chart" size={16} color="#0D9488" />
+          <Text style={{ color: isDark ? '#F8FAFC' : '#0F172A', fontSize: 12.5, fontWeight: '700' }} numberOfLines={1}>
+            {language === 'am' ? 'ግቦች & እድገት' : language === 'ar' ? 'لوحتي' : 'Dashboard'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 4,
+            paddingVertical: 11,
+            paddingHorizontal: 12,
+            borderRadius: 12,
+            backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+            borderWidth: 1,
+            borderColor: isDark ? '#334155' : '#CBD5E1',
+          }}
+          onPress={() => setIsAdminDashboardVisible(true)}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="shield-checkmark-outline" size={16} color="#0D9488" />
+          <Text style={{ color: isDark ? '#F8FAFC' : '#0F172A', fontSize: 12, fontWeight: '700' }}>
+            Admin
           </Text>
         </TouchableOpacity>
       </View>

@@ -59,6 +59,9 @@ export const MoreScreen = ({ onOpenProfile }) => {
     apkDownloadProgress,
     checkForAppUpdates,
     installPendingAppUpdate,
+    setIsAdminDashboardVisible,
+    setIsUserDashboardVisible,
+    setIsQuranMushafVisible,
   } = useApp();
 
   const isDark = theme === 'dark';
@@ -195,6 +198,40 @@ export const MoreScreen = ({ onOpenProfile }) => {
           )}
         </View>
       )}
+
+      {/* Official Telegram Channel Card */}
+      <View style={[styles.channelCard, isDark && styles.cardDark, { gap: 8 }]}>
+        <TouchableOpacity
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}
+          onPress={() => setIsUserDashboardVisible(true)}
+        >
+          <Ionicons name="stats-chart" size={20} color="#0D9488" />
+          <Text style={[{ flex: 1, fontSize: 14, fontWeight: '700', color: '#0F172A' }, isDark && styles.textLight]}>
+            {language === 'am' ? 'የተማሪ ዳሽቦርድ፣ ግቦች & Activity Graph' : 'Student Dashboard, Goals & Activity Graph'}
+          </Text>
+          <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#94A3B8" />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}
+          onPress={() => setIsQuranMushafVisible(true)}
+        >
+          <Ionicons name="book" size={20} color="#0D9488" />
+          <Text style={[{ flex: 1, fontSize: 14, fontWeight: '700', color: '#0F172A' }, isDark && styles.textLight]}>
+            {language === 'am' ? 'ቅዱስ ቁርኣን ሙስሐፍ (Tarteel Hifz Mode)' : 'Quran Mushaf (Hifz, Audio & Offline)'}
+          </Text>
+          <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#94A3B8" />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}
+          onPress={() => setIsAdminDashboardVisible(true)}
+        >
+          <Ionicons name="shield-checkmark" size={20} color="#0D9488" />
+          <Text style={[{ flex: 1, fontSize: 14, fontWeight: '700', color: '#0F172A' }, isDark && styles.textLight]}>
+            {language === 'am' ? 'አድሚን ዳሽቦርድ (Admin Control Panel)' : 'Admin Dashboard (Manage Content & Users)'}
+          </Text>
+          <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#94A3B8" />
+        </TouchableOpacity>
+      </View>
 
       {/* Official Telegram Channel Card */}
       <View style={[styles.channelCard, isDark && styles.cardDark]}>

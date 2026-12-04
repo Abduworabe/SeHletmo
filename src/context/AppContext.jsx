@@ -49,6 +49,9 @@ import {
   updateOfflineAccountData,
   saveGuestProgressSnapshot,
   loadGuestProgressSnapshot,
+  loadAccountsRegistry,
+  saveAccountsRegistry,
+  sanitizePublicUser,
 } from '../utils/offlineAuth';
 
 const AppContext = createContext(null);
@@ -124,21 +127,90 @@ export const AppProvider = ({ children }) => {
 
   // Catalog data (include any previously synced offline-persisted lessons)
   const [syncedLessons, setSyncedLessons] = useState(saved.syncedLessons || []);
+  const [adminCategories, setAdminCategories] = useState(saved.adminCategories || []);
+  const [removedCategoryIds, setRemovedCategoryIds] = useState(saved.removedCategoryIds || []);
+  const [adminSeries, setAdminSeries] = useState(saved.adminSeries || []);
+  const [removedSeriesIds, setRemovedSeriesIds] = useState(saved.removedSeriesIds || []);
+  const [removedLessonIds, setRemovedLessonIds] = useState(saved.removedLessonIds || []);
+  const [adminGithubToken, setAdminGithubToken] = useState(saved.adminGithubToken || '');
+
+  const [isAdminDashboardVisible, setIsAdminDashboardVisible] = useState(false);
+  const [isUserDashboardVisible, setIsUserDashboardVisible] = useState(false);
+  const [isQuranMushafVisible, setIsQuranMushafVisible] = useState(false);
+
+  const [customGoals, setCustomGoals] = useState(() =>
+    Array.isArray(saved.customGoals) && saved.customGoals.length > 0
+      ? saved.customGoals
+      : [
+          {
+            id: 'goal_daily_listen',
+            title_am: 'በቀን 30 ደቂቃ ደርስ ማዳመጥ',
+            title_ar: 'الاستماع للدرس ٣٠ دقيقة يومياً',
+            title_en: 'Listen to 30 mins of lessons',
+            target: 30,
+            progress: 0,
+            unit: 'min',
+            completed: false,
+            category: 'audio',
+          },
+          {
+            id: 'goal_quran_ayahs',
+            title_am: '10 የቁርኣን አያዎችን መቅራት',
+            title_ar: 'قراءة ١٠ آيات من القرآن',
+            title_en: 'Read 10 Quran Ayahs',
+            target: 10,
+            progress: 0,
+            unit: 'ayah',
+            completed: false,
+            category: 'quran',
+          },
+          {
+            id: 'goal_complete_lesson',
+            title_am: '1 ተከታታይ ደርስ ማጠናቀቅ',
+            title_ar: 'إتمام درس علمي واحد',
+            title_en: 'Complete 1 lesson today',
+            target: 1,
+            progress: 0,
+            unit: 'lesson',
+            completed: false,
+            category: 'lesson',
+          },
+        ]
+  );
+
+  const [studyReminders, setStudyReminders] = useState(() => ({
+    dailyStudy: { enabled: true, time: '20:00' },
+    quranMorning: { enabled: true, time: '06:00' },
+    fridayKahf: { enabled: true, time: '09:00' },
+    ...(saved.studyReminders || {}),
+  }));
+
+  const [quranLastRead, setQuranLastRead] = useState(
+    saved.quranLastRead || { surahNumber: 1, ayahNumber: 1, surahName: 'Al-Fatihah' }
+  );
+  const [quranBookmarks, setQuranBookmarks] = useState(saved.quranBookmarks || []);
+
   const [categories, setCategories] = useState(() => {
     const extra = saved.syncedLessons || [];
-    if (!extra.length) return INITIAL_CATEGORIES;
-    return INITIAL_CATEGORIES.map((cat) => ({
+    const admCats = saved.adminCategories || [];
+    const rmSet = new Set(saved.removedCategoryIds || []);
+    const base = [...INITIAL_CATEGORIES, ...admCats].filter((c) => !rmSet.has(c.id));
+    if (!extra.length) return base;
+    return base.map((cat) => ({
       ...cat,
       itemCount: (cat.itemCount || 0) + extra.filter((l) => l.categoryId === cat.id).length,
     }));
   });
-  const [series, setSeries] = useState(INITIAL_SERIES);
+  const [series, setSeries] = useState(() => {
+    const rmSet = new Set(saved.removedSeriesIds || []);
+    return [...(saved.adminSeries || []), ...INITIAL_SERIES].filter((s) => !rmSet.has(s.id));
+  });
   const [lessons, setLessons] = useState(() => {
     const extra = saved.syncedLessons || [];
-    if (!extra.length) return INITIAL_LESSONS;
+    const rmSet = new Set(saved.removedLessonIds || []);
     const baseIds = new Set(INITIAL_LESSONS.map((l) => l.id));
     const uniqueExtra = extra.filter((l) => !baseIds.has(l.id));
-    return [...uniqueExtra, ...INITIAL_LESSONS];
+    return [...uniqueExtra, ...INITIAL_LESSONS].filter((l) => !rmSet.has(l.id));
   });
   const [pdfs] = useState(INITIAL_PDFS);
   const [fatwas] = useState(INITIAL_FATWAS);
@@ -249,6 +321,16 @@ export const AppProvider = ({ children }) => {
         ...progressSnapshot,
         notificationTopics,
         syncedLessons,
+        adminCategories,
+        removedCategoryIds,
+        adminSeries,
+        removedSeriesIds,
+        removedLessonIds,
+        adminGithubToken,
+        customGoals,
+        studyReminders,
+        quranLastRead,
+        quranBookmarks,
       });
       if (user?.isLoggedIn && user?.id && user.id !== 'usr_guest') {
         updateOfflineAccountData(user.id, { userUpdates: user, progress: progressSnapshot });
@@ -275,6 +357,16 @@ export const AppProvider = ({ children }) => {
     lastPlayedLessonId,
     notificationTopics,
     syncedLessons,
+    adminCategories,
+    removedCategoryIds,
+    adminSeries,
+    removedSeriesIds,
+    removedLessonIds,
+    adminGithubToken,
+    customGoals,
+    studyReminders,
+    quranLastRead,
+    quranBookmarks,
   ]);
 
   const navHistoryRef = useRef([]);
@@ -1100,7 +1192,7 @@ export const AppProvider = ({ children }) => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastSyncResult, setLastSyncResult] = useState(null);
 
-  const addNewLessons = (newLessonsList) => {
+  const addNewLessons = useCallback((newLessonsList) => {
     if (!newLessonsList || !newLessonsList.length) return 0;
 
     const currentLessons = lessonsRef.current || [];
@@ -1142,7 +1234,7 @@ export const AppProvider = ({ children }) => {
     });
 
     return uniqueNew.length;
-  };
+  }, []);
 
   const syncWithTelegram = async (manual = false) => {
     setIsSyncing(true);
@@ -1383,6 +1475,198 @@ export const AppProvider = ({ children }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // --- Goals, Reminders, Quran & Admin Controls ---
+  const addCustomGoal = useCallback(({ title, target = 1, unit = 'task', category = 'study' }) => {
+    const cleanTitle = String(title || '').trim();
+    if (!cleanTitle) return;
+    const goal = {
+      id: `goal_${Date.now()}`,
+      title_am: cleanTitle,
+      title_ar: cleanTitle,
+      title_en: cleanTitle,
+      target: Math.max(1, Number(target) || 1),
+      progress: 0,
+      unit,
+      completed: false,
+      category,
+    };
+    setCustomGoals((prev) => [goal, ...prev]);
+  }, []);
+
+  const incrementGoalProgress = useCallback(
+    (goalId, delta = 1) => {
+      setCustomGoals((prev) =>
+        prev.map((g) => {
+          if (g.id !== goalId) return g;
+          const nextProg = Math.max(0, Math.min(g.target, (g.progress || 0) + delta));
+          const nowDone = nextProg >= g.target;
+          if (nowDone && !g.completed) {
+            addKnowledgeXP(30);
+          }
+          return { ...g, progress: nextProg, completed: nowDone };
+        })
+      );
+    },
+    [addKnowledgeXP]
+  );
+
+  const toggleGoalComplete = useCallback(
+    (goalId) => {
+      setCustomGoals((prev) =>
+        prev.map((g) => {
+          if (g.id !== goalId) return g;
+          const nextDone = !g.completed;
+          if (nextDone) addKnowledgeXP(30);
+          return { ...g, completed: nextDone, progress: nextDone ? g.target : 0 };
+        })
+      );
+    },
+    [addKnowledgeXP]
+  );
+
+  const deleteCustomGoal = useCallback((goalId) => {
+    setCustomGoals((prev) => prev.filter((g) => g.id !== goalId));
+  }, []);
+
+  const updateStudyReminder = useCallback((key, updates) => {
+    setStudyReminders((prev) => ({
+      ...prev,
+      [key]: { ...(prev[key] || { enabled: false, time: '08:00' }), ...updates },
+    }));
+  }, []);
+
+  const updateQuranLastRead = useCallback(({ surahNumber, ayahNumber, surahName }) => {
+    setQuranLastRead({ surahNumber, ayahNumber, surahName });
+  }, []);
+
+  const toggleQuranBookmark = useCallback(({ surahNumber, ayahNumber, surahName, textAr }) => {
+    setQuranBookmarks((prev) => {
+      const exists = prev.some((b) => b.surahNumber === surahNumber && b.ayahNumber === ayahNumber);
+      if (exists) {
+        return prev.filter((b) => !(b.surahNumber === surahNumber && b.ayahNumber === ayahNumber));
+      }
+      return [{ surahNumber, ayahNumber, surahName, textAr: String(textAr || '').slice(0, 120), savedAt: new Date().toISOString() }, ...prev];
+    });
+  }, []);
+
+  const adminAddCategory = useCallback(({ name_am, name_ar, name_en, icon = 'book', color = '#0D9488' }) => {
+    const newCat = {
+      id: `cat_custom_${Date.now()}`,
+      name_am: name_am || name_en || 'New Category',
+      name_ar: name_ar || name_en || 'قسم جديد',
+      name_en: name_en || name_am || 'New Category',
+      icon,
+      color,
+      itemCount: 0,
+      isCustom: true,
+    };
+    setAdminCategories((prev) => [...prev, newCat]);
+    setCategories((prev) => [...prev, newCat]);
+    return newCat;
+  }, []);
+
+  const adminRemoveCategory = useCallback((catId) => {
+    setRemovedCategoryIds((prev) => (prev.includes(catId) ? prev : [...prev, catId]));
+    setAdminCategories((prev) => prev.filter((c) => c.id !== catId));
+    setCategories((prev) => prev.filter((c) => c.id !== catId));
+  }, []);
+
+  const adminAddSeries = useCallback(({ categoryId, title_am, title_ar, title_en, book_pdf_url = null }) => {
+    const newSer = {
+      id: `ser_custom_${Date.now()}`,
+      categoryId: categoryId || 'cat_muhadara',
+      title_am: title_am || title_en || 'New Series',
+      title_ar: title_ar || title_am || 'سلسلة جديدة',
+      title_en: title_en || title_am || 'New Series',
+      speaker: 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ',
+      total_parts: 0,
+      book_pdf_url,
+      isCustom: true,
+    };
+    setAdminSeries((prev) => [newSer, ...prev]);
+    setSeries((prev) => [newSer, ...prev]);
+    return newSer;
+  }, []);
+
+  const adminRemoveSeries = useCallback((seriesId) => {
+    setRemovedSeriesIds((prev) => (prev.includes(seriesId) ? prev : [...prev, seriesId]));
+    setAdminSeries((prev) => prev.filter((s) => s.id !== seriesId));
+    setSeries((prev) => prev.filter((s) => s.id !== seriesId));
+  }, []);
+
+  const adminAddLesson = useCallback(
+    ({ categoryId, seriesId = null, title_am, title_ar, title_en, audio_url, book_pdf_url = null, duration_sec = 1800 }) => {
+      const msgId = Math.floor(100000 + Math.random() * 800000);
+      const newLesson = {
+        id: `les_adm_${Date.now()}`,
+        seriesId: seriesId || null,
+        categoryId: categoryId || 'cat_muhadara',
+        part: null,
+        title_am: title_am || title_en || 'New Lesson',
+        title_ar: title_ar || title_am || 'درس جديد',
+        title_en: title_en || title_am || 'New Lesson',
+        speaker: 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ',
+        audio_url: audio_url || '',
+        telegram_msg_id: msgId,
+        book_pdf_url,
+        duration_sec: Number(duration_sec) || 1800,
+        size_mb: 12.0,
+        published_at: new Date().toISOString().split('T')[0],
+        is_new: true,
+        isAdminAdded: true,
+      };
+      addNewLessons([newLesson]);
+      return newLesson;
+    },
+    [addNewLessons]
+  );
+
+  const adminRemoveLesson = useCallback((lessonId) => {
+    setRemovedLessonIds((prev) => (prev.includes(lessonId) ? prev : [...prev, lessonId]));
+    setSyncedLessons((prev) => prev.filter((l) => l.id !== lessonId));
+    setLessons((prev) => prev.filter((l) => l.id !== lessonId));
+  }, []);
+
+  const getAdminUsersList = useCallback(() => {
+    const reg = loadAccountsRegistry();
+    return Object.values(reg || {}).map((acc) => ({
+      ...sanitizePublicUser(acc),
+      xp: acc?.progress?.userXP || 0,
+      totalMinutes: acc?.progress?.listeningStats?.totalMinutes || 0,
+      completedCount: (acc?.progress?.completedLessonIds || []).length,
+    }));
+  }, []);
+
+  const adminDeleteRegisteredUser = useCallback(async (userId) => {
+    const reg = loadAccountsRegistry();
+    if (reg[userId]) {
+      delete reg[userId];
+      await saveAccountsRegistry(reg);
+      return true;
+    }
+    return false;
+  }, []);
+
+  const adminResetRegisteredUser = useCallback(async (userId) => {
+    const reg = loadAccountsRegistry();
+    if (reg[userId]) {
+      reg[userId].progress = createEmptyProgress();
+      await saveAccountsRegistry(reg);
+      return true;
+    }
+    return false;
+  }, []);
+
+  const buildAdminCatalogPayload = useCallback(() => {
+    return {
+      updatedAt: new Date().toISOString(),
+      notes: 'Published from SeHletmo Admin Dashboard',
+      mediaFilesMap: {},
+      series: adminSeries,
+      lessons: syncedLessons,
+    };
+  }, [adminSeries, syncedLessons]);
+
   const value = {
     language,
     setLanguage,
@@ -1492,6 +1776,36 @@ export const AppProvider = ({ children }) => {
     apkDownloadProgress,
     checkForAppUpdates,
     installPendingAppUpdate,
+    // Goals, Reminders, Quran Mushaf & Admin Dashboard
+    isAdminDashboardVisible,
+    setIsAdminDashboardVisible,
+    isUserDashboardVisible,
+    setIsUserDashboardVisible,
+    isQuranMushafVisible,
+    setIsQuranMushafVisible,
+    customGoals,
+    addCustomGoal,
+    incrementGoalProgress,
+    toggleGoalComplete,
+    deleteCustomGoal,
+    studyReminders,
+    updateStudyReminder,
+    quranLastRead,
+    quranBookmarks,
+    updateQuranLastRead,
+    toggleQuranBookmark,
+    adminGithubToken,
+    setAdminGithubToken,
+    adminAddCategory,
+    adminRemoveCategory,
+    adminAddSeries,
+    adminRemoveSeries,
+    adminAddLesson,
+    adminRemoveLesson,
+    getAdminUsersList,
+    adminDeleteRegisteredUser,
+    adminResetRegisteredUser,
+    buildAdminCatalogPayload,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
