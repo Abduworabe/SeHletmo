@@ -469,37 +469,50 @@ export const HomeScreen = ({ onOpenProfile }) => {
         </TouchableOpacity>
       </View>
 
-      {/* Quick Student Dashboard & Goals Button */}
-      <View
+      {/* Quick Student Dashboard & Goals Card */}
+      <TouchableOpacity
         style={{
           flexDirection: isRTL ? 'row-reverse' : 'row',
-          gap: 8,
-          marginBottom: 14,
+          alignItems: 'center',
+          gap: 12,
+          paddingVertical: 12,
+          paddingHorizontal: 14,
+          borderRadius: 16,
+          marginBottom: 16,
+          backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
+          borderWidth: 1,
+          borderColor: isDark ? '#334155' : '#E2E8F0',
+          shadowColor: '#0F172A',
+          shadowOffset: { width: 0, height: 3 },
+          shadowOpacity: 0.06,
+          shadowRadius: 8,
+          elevation: 2,
         }}
+        onPress={() => setIsUserDashboardVisible(true)}
+        activeOpacity={0.85}
       >
-        <TouchableOpacity
+        <View
           style={{
-            flex: 1,
-            flexDirection: 'row',
+            width: 38,
+            height: 38,
+            borderRadius: 12,
+            backgroundColor: isDark ? '#134E4A' : '#CCFBF1',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 6,
-            paddingVertical: 11,
-            paddingHorizontal: 12,
-            borderRadius: 12,
-            backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
-            borderWidth: 1,
-            borderColor: isDark ? '#334155' : '#CBD5E1',
           }}
-          onPress={() => setIsUserDashboardVisible(true)}
-          activeOpacity={0.85}
         >
-          <Ionicons name="stats-chart" size={16} color="#0D9488" />
-          <Text style={{ color: isDark ? '#F8FAFC' : '#0F172A', fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
+          <Ionicons name="stats-chart" size={18} color="#0D9488" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: isDark ? '#F8FAFC' : '#0F172A', fontSize: 13.5, fontWeight: '800' }} numberOfLines={1}>
             {language === 'am' ? 'ግቦች፣ እድገት & Activity Graph' : language === 'ar' ? 'لوحتي وأهدافي' : 'Student Dashboard & Goals'}
           </Text>
-        </TouchableOpacity>
-      </View>
+          <Text style={{ color: isDark ? '#94A3B8' : '#64748B', fontSize: 11.5, marginTop: 1 }} numberOfLines={1}>
+            {language === 'am' ? 'የጥናት ሰዓት፣ ሜዳሊያዎች እና ዕለታዊ ግቦች' : 'Track daily goals, streaks & 16-week heatmap'}
+          </Text>
+        </View>
+        <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#0D9488" />
+      </TouchableOpacity>
 
       {/* Educational Daily Knowledge & Hadith Benefit Card */}
       {!searchQuery && (
@@ -1165,13 +1178,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 16,
     paddingHorizontal: 14,
-    height: 46,
+    height: 48,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    marginBottom: 16,
-    gap: 8,
+    marginBottom: 14,
+    gap: 10,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
   },
   searchBarDark: {
     backgroundColor: '#1E293B',
@@ -1411,12 +1429,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 12,
+    borderRadius: 18,
+    padding: 13,
     marginBottom: 10,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     gap: 12,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
   },
   lessonCardDark: {
     backgroundColor: '#1E293B',
@@ -1758,17 +1781,17 @@ const styles = StyleSheet.create({
     borderColor: '#78350F',
   },
   welcomeBanner: {
-    backgroundColor: '#064E3B',
-    borderRadius: 22,
+    backgroundColor: '#022C22',
+    borderRadius: 24,
     padding: 18,
     marginBottom: 16,
     borderWidth: 1.5,
-    borderColor: '#0D9488',
-    shadowColor: '#064E3B',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.22,
-    shadowRadius: 12,
-    elevation: 6,
+    borderColor: '#14B8A6',
+    shadowColor: '#022C22',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 16,
+    elevation: 8,
   },
   welcomeBannerDark: {
     backgroundColor: '#042F2E',

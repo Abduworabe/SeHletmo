@@ -122,16 +122,16 @@ const styles = StyleSheet.create({
   wrapper: {
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    elevation: 6,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -3 },
+    borderTopColor: '#CCFBF1',
+    elevation: 10,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.08,
-    shadowRadius: 6,
+    shadowRadius: 10,
   },
   wrapperDark: {
-    backgroundColor: '#1E293B',
-    borderTopColor: '#334155',
+    backgroundColor: '#0F172A',
+    borderTopColor: '#134E4A',
   },
   progressBarTrack: {
     width: '100%',
