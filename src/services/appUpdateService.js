@@ -1,6 +1,7 @@
 import { Platform, Linking } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as IntentLauncher from 'expo-intent-launcher';
+import * as Updates from 'expo-updates';
 import appConfig from '../../app.json';
 
 export const GITHUB_REPO = appConfig?.expo?.extra?.githubRepo || 'Abduworabe/SeHletmo';
@@ -141,6 +142,30 @@ export async function checkGitHubAppUpdate() {
     ...parsed,
     checkedAt: new Date().toISOString(),
   };
+}
+
+/**
+ * Checks for lightweight (~1-3 MB) Expo EAS Over-The-Air JS updates.
+ * Automatically downloads and reloads if a newer OTA bundle is available.
+ */
+export async function checkAndApplyExpoOtaUpdate() {
+  try {
+    if (__DEV__ || !Updates.isEnabled) {
+      return { updated: false, reason: 'disabled-in-dev' };
+    }
+    const check = await Updates.checkForUpdateAsync();
+    if (!check?.isAvailable) {
+      return { updated: false, reason: 'up-to-date' };
+    }
+    const fetched = await Updates.fetchUpdateAsync();
+    if (fetched?.isNew) {
+      await Updates.reloadAsync();
+      return { updated: true };
+    }
+  } catch (err) {
+    console.log('OTA update check note:', err?.message || err);
+  }
+  return { updated: false };
 }
 
 /**

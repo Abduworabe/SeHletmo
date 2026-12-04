@@ -3,6 +3,9 @@
     "name": "የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ ትምህርቶች",
     "slug": "shaykh-latamo-lessons",
     "version": "1.0.4",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",

@@ -11,6 +11,7 @@ import {
 import {
   getInstalledAppVersion,
   checkGitHubAppUpdate,
+  checkAndApplyExpoOtaUpdate,
   downloadAndInstallApkUpdate,
   GITHUB_RELEASES_PAGE,
 } from '../services/appUpdateService';
@@ -1452,7 +1453,9 @@ export const AppProvider = ({ children }) => {
       syncWithTelegram(false);
     }, 2500);
     const updateTimer = setTimeout(() => {
-      checkForAppUpdates(true);
+      checkAndApplyExpoOtaUpdate().finally(() => {
+        checkForAppUpdates(true);
+      });
     }, 1800);
 
     const appStateSub = AppState.addEventListener('change', (nextState) => {
