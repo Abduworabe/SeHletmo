@@ -1,5 +1,6 @@
 import { Platform, Linking } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
+import * as LegacyFileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as Updates from 'expo-updates';
 import appConfig from '../../app.json';
@@ -202,41 +203,80 @@ export async function downloadAndInstallApkUpdate(apkUrl, versionLabel = 'latest
   const destFile = new File(updatesDir, `SeHletmo-${safeTag}.apk`);
 
   let lastReportedPct = 0;
-  const resultFile = await File.downloadFileAsync(apkUrl, destFile, {
-    idempotent: true,
-    headers: { Accept: 'application/vnd.android.package-archive,*/*' },
-    onProgress: ({ bytesWritten, totalBytes }) => {
+  let lastBytesTime = Date.now();
+  let lastBytesSeen = 0;
+  let stalled = false;
+
+  const downloadResumable = LegacyFileSystem.createDownloadResumable(
+    apkUrl,
+    destFile.uri,
+    {
+      headers: { Accept: 'application/vnd.android.package-archive,*/*' },
+    },
+    ({ totalBytesWritten, totalBytesExpectedToWrite }) => {
+      if (totalBytesWritten > lastBytesSeen) {
+        lastBytesSeen = totalBytesWritten;
+        lastBytesTime = Date.now();
+      }
       if (!onProgress) return;
       const estTotal =
-        totalBytes && totalBytes > 0 ? totalBytes : Math.max(25 * 1024 * 1024, bytesWritten + 1024);
-      const pct = Math.min(99, Math.max(1, Math.round((bytesWritten / estTotal) * 100)));
-      if (pct - lastReportedPct >= 2 || pct >= 98) {
+        totalBytesExpectedToWrite && totalBytesExpectedToWrite > 0
+          ? totalBytesExpectedToWrite
+          : Math.max(82 * 1024 * 1024, totalBytesWritten + 1024);
+      const pct = Math.min(99, Math.max(1, Math.round((totalBytesWritten / estTotal) * 100)));
+      if (pct - lastReportedPct >= 1 || pct >= 98) {
         lastReportedPct = pct;
         onProgress(pct);
       }
-    },
-  });
+    }
+  );
 
-  if (!resultFile.exists || resultFile.size < 100 * 1024) {
+  // Watchdog: if no progress for 25s (e.g. stuck at 1%), cancel and hand off to browser Download Manager
+  const stallInterval = setInterval(() => {
+    if (Date.now() - lastBytesTime > 25000 && lastBytesSeen < 512 * 1024) {
+      stalled = true;
+      downloadResumable.cancelAsync().catch(() => {});
+    }
+  }, 5000);
+
+  let dlResult = null;
+  try {
+    dlResult = await downloadResumable.downloadAsync();
+  } catch (err) {
+    clearInterval(stallInterval);
+    // Hand off to Android's native browser Download Manager instead of failing with "Call to function..."
+    await Linking.openURL(apkUrl).catch(() => {});
+    return {
+      launched: true,
+      mode: 'browser-fallback',
+      reason: stalled ? 'stalled' : err?.message || 'download-failed',
+    };
+  } finally {
+    clearInterval(stallInterval);
+  }
+
+  const downloadedFile = dlResult?.uri ? new File(dlResult.uri) : destFile;
+  if (!downloadedFile.exists || downloadedFile.size < 100 * 1024) {
     try {
-      if (resultFile.exists) resultFile.delete();
+      if (downloadedFile.exists) downloadedFile.delete();
     } catch {
       // ignore cleanup
     }
-    throw new Error('Downloaded APK file was incomplete or invalid.');
+    await Linking.openURL(apkUrl).catch(() => {});
+    return { launched: true, mode: 'browser-fallback', reason: 'incomplete' };
   }
 
   if (onProgress) onProgress(100);
 
   try {
     await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
-      data: resultFile.contentUri,
+      data: downloadedFile.contentUri,
       type: 'application/vnd.android.package-archive',
       flags: 1, // Intent.FLAG_GRANT_READ_URI_PERMISSION
     });
-    return { launched: true, mode: 'installer', uri: resultFile.uri };
+    return { launched: true, mode: 'installer', uri: downloadedFile.uri };
   } catch {
     await Linking.openURL(apkUrl);
-    return { launched: true, mode: 'browser-fallback', uri: resultFile.uri };
+    return { launched: true, mode: 'browser-fallback', uri: downloadedFile.uri };
   }
 }

@@ -1374,16 +1374,31 @@ export const AppProvider = ({ children }) => {
       }
       setApkDownloadProgress(1);
       try {
-        await downloadAndInstallApkUpdate(
+        const res = await downloadAndInstallApkUpdate(
           targetUrl,
           appUpdateInfo?.remoteVersion || 'latest',
           (pct) => setApkDownloadProgress(pct)
         );
+        if (res?.mode === 'browser-fallback') {
+          Alert.alert(
+            language === 'am' ? 'በብራውዘር በማውረድ ላይ' : 'Downloading in Browser',
+            language === 'am'
+              ? 'በብራውዘር (Chrome) በኩል በፍጥነት እየወረደ ነው። ሲጨርስ Install ይንኩ።'
+              : 'Your browser is downloading the APK using Android Download Manager. Tap the downloaded file when finished to install.'
+          );
+        }
         return true;
       } catch (err) {
         Alert.alert(
           language === 'am' ? 'APK ማውረድ አልተቻለም' : 'APK Update Error',
-          err?.message || 'Could not download the APK release package.'
+          err?.message || 'Could not download the APK release package.',
+          [
+            { text: language === 'am' ? 'ዝጋ' : 'Cancel', style: 'cancel' },
+            {
+              text: language === 'am' ? 'በብራውዘር አውርድ' : 'Download in Browser',
+              onPress: () => Linking.openURL(targetUrl).catch(() => {}),
+            },
+          ]
         );
         return false;
       } finally {
