@@ -1894,7 +1894,8 @@ export const AppProvider = ({ children }) => {
 
   const adminChangePasscode = useCallback(
     (currentCode, nextCode) => {
-      if (String(currentCode || '').trim() !== adminPasscode) {
+      const activePasscode = String(adminPasscode || '2026').trim();
+      if (String(currentCode || '').trim() !== activePasscode) {
         return { ok: false, error: 'Current admin passcode is incorrect.' };
       }
       const cleanNext = String(nextCode || '').trim();

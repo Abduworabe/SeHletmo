@@ -76,6 +76,7 @@ export const AdminDashboardModal = () => {
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [showPin, setShowPin] = useState(false);
+  const [showChangeAdminPin, setShowChangeAdminPin] = useState(false);
   const [showRecoverBox, setShowRecoverBox] = useState(false);
   const [ownerVerifyInput, setOwnerVerifyInput] = useState('');
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'lessons' | 'series' | 'categories' | 'books' | 'quality' | 'users'
@@ -196,7 +197,7 @@ export const AdminDashboardModal = () => {
   const handleUnlock = () => {
     const entered = pinInput.trim();
     const expected = String(adminPasscode || ADMIN_PASSCODE).trim();
-    if (entered && (entered === expected || entered === ADMIN_PASSCODE)) {
+    if (entered && entered === expected) {
       setUnlocked(true);
       setPinInput('');
       loadAnalytics();
@@ -1181,22 +1182,35 @@ export const AdminDashboardModal = () => {
                     <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
                       Change Admin Passcode
                     </Text>
-                    <TextInput
-                      style={[styles.input, isDark && styles.inputDark]}
-                      value={currAdminPin}
-                      onChangeText={setCurrAdminPin}
-                      placeholder="Current Admin Passcode"
-                      placeholderTextColor="#94A3B8"
-                      secureTextEntry
-                    />
-                    <TextInput
-                      style={[styles.input, isDark && styles.inputDark]}
-                      value={newAdminPin}
-                      onChangeText={setNewAdminPin}
-                      placeholder="New Admin Passcode (min 4 chars)"
-                      placeholderTextColor="#94A3B8"
-                      secureTextEntry
-                    />
+                    <View style={[styles.passInputWrap, isDark && styles.passInputWrapDark]}>
+                      <Ionicons name="lock-closed-outline" size={18} color="#0D9488" />
+                      <TextInput
+                        style={[styles.passInputField, isDark && styles.textLight]}
+                        value={currAdminPin}
+                        onChangeText={setCurrAdminPin}
+                        placeholder="Current Admin Passcode"
+                        placeholderTextColor="#94A3B8"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        secureTextEntry={!showChangeAdminPin}
+                      />
+                      <TouchableOpacity onPress={() => setShowChangeAdminPin((p) => !p)} style={{ padding: 6 }}>
+                        <Ionicons name={showChangeAdminPin ? 'eye-off-outline' : 'eye-outline'} size={19} color="#64748B" />
+                      </TouchableOpacity>
+                    </View>
+                    <View style={[styles.passInputWrap, isDark && styles.passInputWrapDark, { marginTop: 10 }]}>
+                      <Ionicons name="key-outline" size={18} color="#0D9488" />
+                      <TextInput
+                        style={[styles.passInputField, isDark && styles.textLight]}
+                        value={newAdminPin}
+                        onChangeText={setNewAdminPin}
+                        placeholder="New Admin Passcode (min 4 chars)"
+                        placeholderTextColor="#94A3B8"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        secureTextEntry={!showChangeAdminPin}
+                      />
+                    </View>
                     <TouchableOpacity
                       style={styles.primaryBtn}
                       onPress={() => {
