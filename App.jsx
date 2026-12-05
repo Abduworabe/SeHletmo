@@ -15,6 +15,7 @@ import { ProfileModal } from './src/components/ProfileModal';
 import ForceUpdateModal from './src/components/ForceUpdateModal';
 import { AdminDashboardModal } from './src/components/AdminDashboardModal';
 import { SalafiWelcomeSplash } from './src/components/SalafiWelcomeSplash';
+import { InAppPdfViewerModal } from './src/components/InAppPdfViewerModal';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { DownloadsScreen } from './src/screens/DownloadsScreen';
@@ -63,6 +64,7 @@ const MainApp = () => {
       <ForceUpdateModal />
       <AdminDashboardModal />
       <SalafiWelcomeSplash />
+      <InAppPdfViewerModal />
     </SafeAreaView>
   );
 };

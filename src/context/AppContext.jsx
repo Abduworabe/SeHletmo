@@ -161,6 +161,7 @@ export const AppProvider = ({ children }) => {
   );
   const [isAdminDashboardVisible, setIsAdminDashboardVisible] = useState(false);
   const [isUserDashboardVisible, setIsUserDashboardVisible] = useState(false);
+  const [activeInAppPdf, setActiveInAppPdf] = useState(null);
 
   const [customGoals, setCustomGoals] = useState(() =>
     Array.isArray(saved.customGoals) && saved.customGoals.length > 0
@@ -1833,15 +1834,37 @@ export const AppProvider = ({ children }) => {
     return { downloads, cloudUsers };
   }, []);
 
-  const isCurrentUserAdmin = useMemo(() => {
-    if (isSuperAdminMode) return true;
+  const currentUserRole = useMemo(() => {
     const email = String(user?.email || '').trim().toLowerCase();
     const phone = String(user?.phone || '').trim();
-    return Boolean(
-      (email && adminAuthorizedList.includes(email)) ||
-      (phone && adminAuthorizedList.includes(phone))
-    );
+    if (isSuperAdminMode || email === 'abdilkerimjuhar@gmail.com' || phone === '0982580952') {
+      return 'super_admin';
+    }
+    if ((email && adminAuthorizedList.includes(email)) || (phone && adminAuthorizedList.includes(phone))) {
+      return 'admin';
+    }
+    return 'student';
   }, [isSuperAdminMode, user, adminAuthorizedList]);
+
+  const isCurrentUserAdmin = currentUserRole === 'super_admin' || currentUserRole === 'admin';
+
+  const adminRecoverPasscodeByOwner = useCallback((ownerVerify) => {
+    const clean = String(ownerVerify || '').trim().toLowerCase();
+    if (clean === 'abdilkerimjuhar@gmail.com' || clean === '0982580952') {
+      setAdminPasscode('2026');
+      return { ok: true };
+    }
+    return { ok: false, error: 'Owner email or phone verification failed.' };
+  }, []);
+
+  const openPdfInApp = useCallback((pdfUrl, title = 'Kitab PDF', telegramUrl = null) => {
+    if (!pdfUrl) return;
+    setActiveInAppPdf({ pdfUrl, title, telegramUrl });
+  }, []);
+
+  const closeInAppPdf = useCallback(() => {
+    setActiveInAppPdf(null);
+  }, []);
 
   const changeUserPassword = useCallback(
     async (currentPassword, newPassword) => {
@@ -2012,6 +2035,11 @@ export const AppProvider = ({ children }) => {
     setIsAdminDashboardVisible,
     isUserDashboardVisible,
     setIsUserDashboardVisible,
+    activeInAppPdf,
+    openPdfInApp,
+    closeInAppPdf,
+    currentUserRole,
+    adminRecoverPasscodeByOwner,
     customGoals,
     addCustomGoal,
     incrementGoalProgress,

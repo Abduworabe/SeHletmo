@@ -64,6 +64,8 @@ export const AdminDashboardModal = () => {
     adminRevokeAccess,
     adminPasscode,
     adminChangePasscode,
+    adminRecoverPasscodeByOwner,
+    currentUserRole,
     buildAdminCatalogPayload,
     syncWithTelegram,
   } = useApp();
@@ -74,6 +76,8 @@ export const AdminDashboardModal = () => {
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [showPin, setShowPin] = useState(false);
+  const [showRecoverBox, setShowRecoverBox] = useState(false);
+  const [ownerVerifyInput, setOwnerVerifyInput] = useState('');
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'lessons' | 'series' | 'categories' | 'books' | 'quality' | 'users'
   const [usersRefreshTick, setUsersRefreshTick] = useState(0);
   const [isPublishing, setIsPublishing] = useState(false);
@@ -202,6 +206,26 @@ export const AdminDashboardModal = () => {
         language === 'am'
           ? 'ትክክለኛውን የአድሚን የይለፍ ቃል ያስገቡ'
           : 'Please enter your current Admin password (or default 2026).'
+      );
+    }
+  };
+
+  const handleRecoverPasscode = () => {
+    const res = adminRecoverPasscodeByOwner(ownerVerifyInput);
+    if (res?.ok) {
+      setOwnerVerifyInput('');
+      setShowRecoverBox(false);
+      setPinInput(res.resetTo || ADMIN_PASSCODE);
+      Alert.alert(
+        language === 'am' ? 'የይለፍ ቃል ታድሷል' : 'Passcode Restored',
+        language === 'am'
+          ? `የአድሚን የይለፍ ቃል ወደ ${res.resetTo || ADMIN_PASSCODE} ተመልሷል። አሁን መክፈት ይችላሉ።`
+          : `Admin passcode has been reset to ${res.resetTo || ADMIN_PASSCODE}. You can unlock now.`
+      );
+    } else {
+      Alert.alert(
+        language === 'am' ? 'ማረጋገጫ አልተሳካም' : 'Verification Failed',
+        res?.error || 'Owner email or phone did not match.'
       );
     }
   };
@@ -401,7 +425,26 @@ export const AdminDashboardModal = () => {
             <Ionicons name="arrow-back" size={22} color={isDark ? '#F8FAFC' : '#0F172A'} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.headerTitle, isDark && styles.textLight]}>Admin Control Center</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={[styles.headerTitle, isDark && styles.textLight]}>Admin Control Center</Text>
+              {unlocked && (
+                <View
+                  style={[
+                    styles.roleBadge,
+                    currentUserRole === 'super_admin' ? styles.roleBadgeSuper : styles.roleBadgeAdmin,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.roleBadgeText,
+                      currentUserRole === 'super_admin' ? styles.roleBadgeTextSuper : styles.roleBadgeTextAdmin,
+                    ]}
+                  >
+                    {currentUserRole === 'super_admin' ? 'SUPER ADMIN' : 'ADMIN'}
+                  </Text>
+                </View>
+              )}
+            </View>
             <Text style={[styles.headerSub, isDark && styles.textMutedDark]}>
               Durus, Silsilas, Categories, Kutub, Quality & Users
             </Text>
@@ -444,6 +487,39 @@ export const AdminDashboardModal = () => {
                 <Ionicons name="lock-open-outline" size={18} color="#FFFFFF" />
                 <Text style={styles.primaryBtnText}>Unlock Admin Panel</Text>
               </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.forgotBtn}
+                onPress={() => setShowRecoverBox((v) => !v)}
+              >
+                <Text style={styles.forgotBtnText}>
+                  {language === 'am' ? 'የአድሚን የይለፍ ቃል ረሱ?' : 'Forgot Admin Password?'}
+                </Text>
+              </TouchableOpacity>
+              {showRecoverBox && (
+                <View style={[styles.recoverBox, isDark && styles.recoverBoxDark]}>
+                  <Text style={[styles.recoverHint, isDark && styles.textMutedDark]}>
+                    {language === 'am'
+                      ? 'የባለቤቱን ኢሜይል ወይም ስልክ ቁጥር ያስገቡ (ወደ 2026 ይመለሳል):'
+                      : 'Verify owner email or phone to restore default passcode (2026):'}
+                  </Text>
+                  <TextInput
+                    style={[styles.input, isDark && styles.inputDark, { width: '100%', marginBottom: 8 }]}
+                    value={ownerVerifyInput}
+                    onChangeText={setOwnerVerifyInput}
+                    placeholder="Owner email or phone..."
+                    placeholderTextColor="#94A3B8"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                  <TouchableOpacity
+                    style={[styles.primaryBtn, { marginTop: 0, backgroundColor: '#F59E0B' }]}
+                    onPress={handleRecoverPasscode}
+                  >
+                    <Ionicons name="key-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.primaryBtnText}>Restore Passcode</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           </View>
         ) : (
@@ -1141,43 +1217,52 @@ export const AdminDashboardModal = () => {
 
                   <View style={[styles.card, isDark && styles.cardDark]}>
                     <Text style={[styles.sectionTitle, isDark && styles.textLight]}>
-                      Admin Access Control (Owner Only)
+                      Role-Based Access Control (RBAC)
                     </Text>
                     <Text style={[styles.helperText, isDark && styles.textMutedDark]}>
-                      Only you can grant or revoke Admin Dashboard access for other users by email or phone.
+                      {currentUserRole === 'super_admin'
+                        ? 'You are signed in as Super Admin (Owner). You can grant or revoke Admin access for other users.'
+                        : 'You are signed in as Admin. Only the Super Admin (Owner) can grant or revoke Admin roles.'}
                     </Text>
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <TextInput
-                        style={[styles.input, isDark && styles.inputDark, { flex: 1, marginBottom: 0 }]}
-                        value={newAdminInput}
-                        onChangeText={setNewAdminInput}
-                        placeholder="User email or phone..."
-                        placeholderTextColor="#94A3B8"
-                        autoCapitalize="none"
-                      />
-                      <TouchableOpacity
-                        style={[styles.primaryBtn, { width: 'auto', paddingHorizontal: 14, marginTop: 0 }]}
-                        onPress={() => {
-                          if (!newAdminInput.trim()) return;
-                          adminGrantAccess(newAdminInput.trim());
-                          setNewAdminInput('');
-                          Alert.alert('Admin Granted', 'User now has Admin access.');
-                        }}
-                      >
-                        <Text style={styles.primaryBtnText}>Grant</Text>
-                      </TouchableOpacity>
-                    </View>
-                    {(adminAuthorizedList || []).map((idStr) => (
-                      <View key={idStr} style={[styles.rowItem, isDark && styles.rowItemDark]}>
-                        <Ionicons name="shield-checkmark" size={16} color="#0D9488" />
-                        <Text style={[styles.rowTitle, isDark && styles.textLight, { flex: 1 }]}>{idStr}</Text>
-                        {idStr !== 'abdilkerimjuhar@gmail.com' && idStr !== '0982580952' && (
-                          <TouchableOpacity onPress={() => adminRevokeAccess(idStr)} style={styles.deleteIconBtn}>
-                            <Ionicons name="close-circle-outline" size={18} color="#EF4444" />
-                          </TouchableOpacity>
-                        )}
+                    {currentUserRole === 'super_admin' && (
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <TextInput
+                          style={[styles.input, isDark && styles.inputDark, { flex: 1, marginBottom: 0 }]}
+                          value={newAdminInput}
+                          onChangeText={setNewAdminInput}
+                          placeholder="User email or phone..."
+                          placeholderTextColor="#94A3B8"
+                          autoCapitalize="none"
+                        />
+                        <TouchableOpacity
+                          style={[styles.primaryBtn, { width: 'auto', paddingHorizontal: 14, marginTop: 0 }]}
+                          onPress={() => {
+                            if (!newAdminInput.trim()) return;
+                            adminGrantAccess(newAdminInput.trim());
+                            setNewAdminInput('');
+                            Alert.alert('Admin Granted', 'User now has Admin access.');
+                          }}
+                        >
+                          <Text style={styles.primaryBtnText}>Grant</Text>
+                        </TouchableOpacity>
                       </View>
-                    ))}
+                    )}
+                    {(adminAuthorizedList || []).map((idStr) => {
+                      const isOwnerEntry = idStr === 'abdilkerimjuhar@gmail.com' || idStr === '0982580952';
+                      return (
+                        <View key={idStr} style={[styles.rowItem, isDark && styles.rowItemDark]}>
+                          <Ionicons name="shield-checkmark" size={16} color={isOwnerEntry ? '#D97706' : '#0D9488'} />
+                          <Text style={[styles.rowTitle, isDark && styles.textLight, { flex: 1 }]}>
+                            {idStr} {isOwnerEntry ? '(Super Admin)' : '(Admin)'}
+                          </Text>
+                          {currentUserRole === 'super_admin' && !isOwnerEntry && (
+                            <TouchableOpacity onPress={() => adminRevokeAccess(idStr)} style={styles.deleteIconBtn}>
+                              <Ionicons name="close-circle-outline" size={18} color="#EF4444" />
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      );
+                    })}
                   </View>
 
                   {cloudUsers && (
@@ -1225,7 +1310,7 @@ export const AdminDashboardModal = () => {
                                 {u.email || u.phone || u.id} • {u.xp} XP • {u.totalMinutes}m • {u.completedCount} lessons
                               </Text>
                             </View>
-                            {Boolean(ident) && (
+                            {Boolean(ident) && currentUserRole === 'super_admin' && (
                               <TouchableOpacity
                                 style={styles.deleteIconBtn}
                                 onPress={() => (isAdm ? adminRevokeAccess(ident) : adminGrantAccess(ident))}
@@ -1297,6 +1382,25 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A' },
   headerSub: { fontSize: 12, color: '#64748B' },
   lockBtn: { padding: 8, backgroundColor: '#CCFBF1', borderRadius: 10 },
+  roleBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
+  roleBadgeSuper: { backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B' },
+  roleBadgeAdmin: { backgroundColor: '#CCFBF1', borderWidth: 1, borderColor: '#0D9488' },
+  roleBadgeText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
+  roleBadgeTextSuper: { color: '#B45309' },
+  roleBadgeTextAdmin: { color: '#0F766E' },
+  forgotBtn: { marginTop: 12, paddingVertical: 6 },
+  forgotBtnText: { color: '#0D9488', fontSize: 13, fontWeight: '700' },
+  recoverBox: {
+    width: '100%',
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  recoverBoxDark: { backgroundColor: '#0F172A', borderColor: '#334155' },
+  recoverHint: { fontSize: 12, color: '#475569', marginBottom: 8, fontWeight: '600' },
   textLight: { color: '#F8FAFC' },
   textMutedDark: { color: '#94A3B8' },
   lockContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },

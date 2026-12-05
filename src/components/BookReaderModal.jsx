@@ -14,7 +14,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
 import { useApp } from '../context/AppContext';
 import { formatTimeSeconds } from '../utils/textUtils';
-import { openPdfWithExternalReader } from '../utils/pdfOpener';
 import { saveAndExportBlogNote } from '../utils/offlineStorage';
 
 export const BookReaderModal = ({ visible, onClose, lesson }) => {
@@ -31,13 +30,13 @@ export const BookReaderModal = ({ visible, onClose, lesson }) => {
     isRTL,
     theme,
     series,
-    refreshOfflineStorage,
     downloadedIds,
     downloadProgress,
     startDownload,
     isPdfOfflineSaved,
     savePdfOffline,
     downloadingPdfUrls,
+    openPdfInApp,
   } = useApp();
   const isDark = theme === 'dark';
 
@@ -69,8 +68,8 @@ export const BookReaderModal = ({ visible, onClose, lesson }) => {
     if (isOpeningPdf) return;
     setIsOpeningPdf(true);
     try {
-      await openPdfWithExternalReader(pdfUrl, bookTitle, pdfTelegramUrl);
-      refreshOfflineStorage();
+      openPdfInApp(pdfUrl, bookTitle, pdfTelegramUrl);
+      onClose();
     } finally {
       setIsOpeningPdf(false);
     }

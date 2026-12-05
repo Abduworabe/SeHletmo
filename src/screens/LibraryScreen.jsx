@@ -14,7 +14,6 @@ import { useApp } from '../context/AppContext';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
 import { BookReaderModal } from '../components/BookReaderModal';
 import { getBookCover } from '../data/bookCovers';
-import { openPdfWithExternalReader } from '../utils/pdfOpener';
 import { normalizeSearchText } from '../utils/textUtils';
 
 export const LibraryScreen = () => {
@@ -43,7 +42,7 @@ export const LibraryScreen = () => {
     isPdfOfflineSaved,
     savePdfOffline,
     downloadingPdfUrls,
-    refreshOfflineStorage,
+    openPdfInApp,
   } = useApp();
 
   const { playLesson, currentLesson, isPlaying } = useAudioPlayer();
@@ -170,13 +169,12 @@ export const LibraryScreen = () => {
             {selectedSeries.book_pdf_url && (
               <TouchableOpacity
                 style={[styles.downloadSeriesBtn, { backgroundColor: '#F59E0B' }]}
-                onPress={async () => {
-                  await openPdfWithExternalReader(
+                onPress={() => {
+                  openPdfInApp(
                     selectedSeries.book_pdf_url,
                     getTitle(selectedSeries),
                     selectedSeries.book_pdf_telegram_url
                   );
-                  refreshOfflineStorage();
                 }}
                 activeOpacity={0.8}
               >
@@ -598,9 +596,8 @@ export const LibraryScreen = () => {
                   <View style={[styles.pdfActionRow, isRTL && styles.rtlRow]}>
                     <TouchableOpacity
                       style={styles.pdfOpenBtn}
-                      onPress={async () => {
-                        await openPdfWithExternalReader(pdf.pdf_url, title, pdf.telegram_url);
-                        refreshOfflineStorage();
+                      onPress={() => {
+                        openPdfInApp(pdf.pdf_url, title, pdf.telegram_url);
                       }}
                     >
                       <Ionicons name="open-outline" size={16} color="#FFFFFF" />

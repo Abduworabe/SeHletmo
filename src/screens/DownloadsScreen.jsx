@@ -3,7 +3,6 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'rea
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
-import { openPdfWithExternalReader } from '../utils/pdfOpener';
 
 export const DownloadsScreen = () => {
   const {
@@ -29,7 +28,7 @@ export const DownloadsScreen = () => {
     isOffline,
     isPdfOfflineSaved,
     removeOfflinePdf,
-    refreshOfflineStorage,
+    openPdfInApp,
   } = useApp();
 
   const { playLesson, currentLesson, isPlaying } = useAudioPlayer();
@@ -285,9 +284,8 @@ export const DownloadsScreen = () => {
               <View key={pdf.id} style={[styles.itemCard, isDark && styles.itemCardDark, isRTL && styles.rtlRow]}>
                 <TouchableOpacity
                   style={[styles.itemPlayBtn, { backgroundColor: '#DC2626' }]}
-                  onPress={async () => {
-                    await openPdfWithExternalReader(pdf.pdf_url, getTitle(pdf), pdf.telegram_url);
-                    refreshOfflineStorage();
+                  onPress={() => {
+                    openPdfInApp(pdf.pdf_url, getTitle(pdf), pdf.telegram_url);
                   }}
                 >
                   <Ionicons name="document-text" size={20} color="#FFFFFF" />

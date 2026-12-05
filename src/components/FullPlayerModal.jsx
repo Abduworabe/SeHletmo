@@ -18,7 +18,6 @@ import { useAudioPlayer } from '../context/AudioPlayerContext';
 import { useApp } from '../context/AppContext';
 import { BookReaderModal } from './BookReaderModal';
 import { getBookCover } from '../data/bookCovers';
-import { openPdfWithExternalReader } from '../utils/pdfOpener';
 import { saveAndExportBlogNote } from '../utils/offlineStorage';
 
 const { width, height } = Dimensions.get('window');
@@ -72,7 +71,7 @@ export const FullPlayerModal = () => {
     isPdfOfflineSaved,
     savePdfOffline,
     downloadingPdfUrls,
-    refreshOfflineStorage,
+    openPdfInApp,
   } = useApp();
   const isDark = theme === 'dark';
 
@@ -262,13 +261,17 @@ export const FullPlayerModal = () => {
                 <View style={[styles.inlinePdfBtnRow, isRTL && styles.rtlRow]}>
                   <TouchableOpacity
                     style={styles.inlinePdfBtn}
-                    onPress={async () => {
+                    onPress={() => {
                       const tgFallback =
                         currentLesson.book_pdf_telegram_url ||
                         currentLesson.telegram_url ||
                         `https://t.me/abdulham/${currentLesson.telegram_msg_id || ''}`;
-                      await openPdfWithExternalReader(attachedPdfUrl, effectiveBookTitle || lessonTitle, tgFallback);
-                      refreshOfflineStorage();
+                      if (!attachedPdfUrl) {
+                        Linking.openURL(tgFallback).catch(() => { });
+                        return;
+                      }
+                      setIsFullPlayerVisible(false);
+                      openPdfInApp(attachedPdfUrl, effectiveBookTitle || lessonTitle, tgFallback);
                     }}
                   >
                     <Ionicons name={attachedPdfUrl ? 'open-outline' : 'paper-plane-outline'} size={15} color="#FFFFFF" />
