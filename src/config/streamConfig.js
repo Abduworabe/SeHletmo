@@ -68,7 +68,17 @@ export function getCloudMediaUrl(msgId, overrideCdn = null) {
   if (!base) return '';
   const relPath = dynamicMediaFilesMap?.[String(msgId)];
   if (!relPath) return '';
-  return `${base}/${relPath}`;
+  const encodedPath = String(relPath)
+    .split('/')
+    .map((seg) => {
+      try {
+        return encodeURIComponent(decodeURIComponent(seg));
+      } catch {
+        return encodeURIComponent(seg);
+      }
+    })
+    .join('/');
+  return `${base}/${encodedPath}`;
 }
 
 /**
