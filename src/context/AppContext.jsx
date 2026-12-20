@@ -97,7 +97,7 @@ export const AppProvider = ({ children }) => {
     typeof saved.hasCompletedOnboarding === 'boolean' ? saved.hasCompletedOnboarding : true
   );
   const [hasSeenWelcomeSplash, setHasSeenWelcomeSplash] = useState(
-    Boolean(saved.hasSeenWelcomeSplash)
+    Boolean(saved.hasSeenWelcomeSplash && saved.welcomeSplashVersion === '1.0.12')
   );
   const [isOffline, setIsOffline] = useState(false);
 
@@ -350,6 +350,7 @@ export const AppProvider = ({ children }) => {
         isWifiOnly,
         hasCompletedOnboarding,
         hasSeenWelcomeSplash,
+        welcomeSplashVersion: hasSeenWelcomeSplash ? '1.0.12' : saved.welcomeSplashVersion || '',
         user,
         ...progressSnapshot,
         notificationTopics,
@@ -539,6 +540,10 @@ export const AppProvider = ({ children }) => {
 
   const markWelcomeSplashSeen = useCallback(() => {
     setHasSeenWelcomeSplash(true);
+  }, []);
+
+  const reopenWelcomeSplash = useCallback(() => {
+    setHasSeenWelcomeSplash(false);
   }, []);
 
   const toggleFavorite = (id) => {
@@ -1965,6 +1970,7 @@ export const AppProvider = ({ children }) => {
     resetOnboarding,
     hasSeenWelcomeSplash,
     markWelcomeSplashSeen,
+    reopenWelcomeSplash,
     categories,
     series,
     lessons,

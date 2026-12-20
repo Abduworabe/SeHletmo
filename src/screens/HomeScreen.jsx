@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Animated,
+  Easing,
   View,
   Text,
   StyleSheet,
@@ -18,6 +20,13 @@ import { AppLogo } from '../components/AppLogo';
 import { getBookCover } from '../data/bookCovers';
 import { useResponsiveLayout } from '../utils/responsive';
 import { PALETTE, getCategoryColor, hexToRgba, getThemeTokens } from '../theme/palette';
+import {
+  FloatingIslamicSparkles,
+  IslamicMosaicRibbon,
+  LiveWaveBars,
+  PulsingHaloRing,
+  RubAlHizbStar,
+} from '../components/IslamicGeometricArt';
 
 const EDUCATIONAL_INSIGHTS = [
   {
@@ -99,6 +108,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
     lastSyncResult,
     syncWithTelegram,
     setIsUserDashboardVisible,
+    reopenWelcomeSplash,
   } = useApp();
 
   const { playLesson, currentLesson, isPlaying } = useAudioPlayer();
@@ -131,6 +141,65 @@ export const HomeScreen = ({ onOpenProfile }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [readingLesson, setReadingLesson] = useState(null);
   const [insightIndex, setInsightIndex] = useState(0);
+
+  // Ambient hero & live status animations
+  const [heroEntrance] = useState(() => new Animated.Value(0));
+  const [orbBreath] = useState(() => new Animated.Value(0));
+  const [livePulse] = useState(() => new Animated.Value(1));
+
+  useEffect(() => {
+    Animated.spring(heroEntrance, {
+      toValue: 1,
+      friction: 7,
+      tension: 50,
+      useNativeDriver: true,
+    }).start();
+
+    const orbLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(orbBreath, { toValue: 1, duration: 3400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(orbBreath, { toValue: 0, duration: 3400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ])
+    );
+    const dotLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(livePulse, { toValue: 1.45, duration: 1000, useNativeDriver: true }),
+        Animated.timing(livePulse, { toValue: 1, duration: 1000, useNativeDriver: true }),
+      ])
+    );
+    orbLoop.start();
+    dotLoop.start();
+    return () => {
+      orbLoop.stop();
+      dotLoop.stop();
+    };
+  }, [heroEntrance, orbBreath, livePulse]);
+
+  const orbScale = orbBreath.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1.12] });
+  const orbShiftY = orbBreath.interpolate({ inputRange: [0, 1], outputRange: [0, -8] });
+
+  const salafiGreetingLine = React.useMemo(() => {
+    const hr = new Date().getHours();
+    if (hr < 12) {
+      return language === 'ar'
+        ? 'طاب صباحكم بذكر الله والعلم النافع'
+        : language === 'am'
+          ? 'መልካም ጠዋት — አላህ በጠቃሚ ዒልም ይባርክዎ'
+          : 'Blessed Morning • Seeking Beneficial Knowledge';
+    }
+    if (hr < 18) {
+      return language === 'ar'
+        ? 'طاب يومكم على الكتاب والسنة وفهم السلف'
+        : language === 'am'
+          ? 'መልካም ቀን — በቁርኣንና በሱና ጎዳና'
+          : 'Blessed Day Upon the Quran & Sunnah';
+    }
+    return language === 'ar'
+      ? 'طابت ليلتكم بالعلم والذكر والطمأنينة'
+      : language === 'am'
+        ? 'መልካም ምሽት — በዚክርና በዒልም የበራ ልብ'
+        : 'Peaceful Evening in Remembrance & Study';
+  }, [language]);
 
   const getTitle = (item) => {
     if (!item) return '';
@@ -261,24 +330,65 @@ export const HomeScreen = ({ onOpenProfile }) => {
     >
       {/* Welcoming Hero Banner Card */}
       {!searchQuery && (
-        <View
+        <Animated.View
           style={[
             styles.welcomeBanner,
             isSmallPhone && { padding: 14, borderRadius: 20 },
             isTablet && { padding: 24 },
             isDark && styles.welcomeBannerDark,
+            {
+              opacity: heroEntrance,
+              transform: [
+                {
+                  translateY: heroEntrance.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [12, 0],
+                  }),
+                },
+              ],
+            },
           ]}
         >
-          {/* Decorative Islamic jewel-toned ambient orbs */}
-          <View pointerEvents="none" style={styles.heroGlowOrbTop} />
-          <View pointerEvents="none" style={styles.heroGlowOrbBottom} />
-          <View pointerEvents="none" style={styles.heroGoldStripe} />
+          <IslamicMosaicRibbon height={4} style={styles.heroTopMosaic} />
+
+          {/* Decorative animated Islamic jewel-toned ambient orbs & geometric sparkles */}
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.heroGlowOrbTop, { transform: [{ scale: orbScale }, { translateY: orbShiftY }] }]}
+          />
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.heroGlowOrbBottom, { transform: [{ scale: orbScale }] }]}
+          />
+          <View pointerEvents="none" style={styles.heroGlowOrbIndigo} />
+          <View pointerEvents="none" style={styles.heroGlowOrbRose} />
+          <FloatingIslamicSparkles />
+
+          {/* Top Bismillah + Replay Welcome Sparkle Row */}
+          <View style={[styles.bismillahHeroRow, isRTL && styles.rtlRow]}>
+            <View style={styles.bismillahHeroPill}>
+              <Ionicons name="moon" size={11} color="#FDE68A" />
+              <Text style={styles.bismillahHeroText}>بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</Text>
+            </View>
+            {reopenWelcomeSplash && (
+              <TouchableOpacity
+                onPress={reopenWelcomeSplash}
+                style={styles.replaySplashBtn}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="sparkles" size={12} color="#FDE68A" />
+                <Text style={styles.replaySplashText}>
+                  {language === 'ar' ? 'الترحيب' : language === 'am' ? 'መግቢያ' : 'Welcome'}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
 
           <View style={[styles.welcomeTopRow, isRTL && styles.rtlRow]}>
             <View style={[styles.welcomeTextCol, isRTL && { alignItems: 'flex-end' }]}>
               <View style={styles.salamBadge}>
-                <Ionicons name="sparkles" size={11} color="#FDE68A" />
-                <Text style={[styles.salamText, isSmallPhone && { fontSize: 10 }]}>
+                <Ionicons name="heart" size={11} color="#FDA4AF" />
+                <Text style={[styles.salamText, isSmallPhone && { fontSize: 10 }]} numberOfLines={1}>
                   {language === 'ar'
                     ? 'السلام عليكم ورحمة الله وبركاته'
                     : language === 'am'
@@ -289,7 +399,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
               <Text
                 style={[
                   styles.welcomeTitle,
-                  isSmallPhone && { fontSize: 18 },
+                  isSmallPhone && { fontSize: 17.5 },
                   isTablet && { fontSize: 23 },
                 ]}
                 numberOfLines={2}
@@ -300,18 +410,62 @@ export const HomeScreen = ({ onOpenProfile }) => {
                     ? `እንኳን በደህና መጡ፣ ${user?.name || 'ተማሪ'}`
                     : `Welcome, ${user?.name || 'Student'}`}
               </Text>
-              <Text style={[styles.welcomeSubtitle, isSmallPhone && { fontSize: 11.5 }]} numberOfLines={3}>
+              <Text style={styles.timeBlessingText} numberOfLines={1}>
+                {salafiGreetingLine}
+              </Text>
+              <Text style={[styles.welcomeSubtitle, isSmallPhone && { fontSize: 11.5 }]} numberOfLines={2}>
                 {language === 'ar'
                   ? 'أكاديمية دروس الشيخ عبد الحميد اللتمي — علم نافع ومنهج سلف'
                   : language === 'am'
                     ? 'የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ ትምህርቶች፣ ኪታቦችና ፈታዋዎች'
-                    : 'Authentic Islamic Lectures, Classical Kitab Series & Audio Fatwas'}
+                    : 'Authentic Salafi Lectures, Kitab Series & Audio Fatwas'}
               </Text>
             </View>
 
-            <TouchableOpacity onPress={onOpenProfile} activeOpacity={0.85} style={styles.heroLogoRing}>
-              <AppLogo size={isSmallPhone ? 46 : isTablet ? 64 : 56} showText={false} />
-            </TouchableOpacity>
+            <View style={styles.heroStarWrap}>
+              <RubAlHizbStar
+                size={isSmallPhone ? 78 : 92}
+                primaryColor="#FDE68A"
+                secondaryColor="#2DD4BF"
+                opacity={0.55}
+                speedMs={26000}
+                style={{ position: 'absolute' }}
+              />
+              <PulsingHaloRing size={isSmallPhone ? 62 : 74} color="#FDE68A" duration={2400}>
+                <TouchableOpacity onPress={onOpenProfile} activeOpacity={0.85} style={styles.heroLogoRing}>
+                  <AppLogo size={isSmallPhone ? 46 : isTablet ? 60 : 54} showText={false} />
+                </TouchableOpacity>
+              </PulsingHaloRing>
+            </View>
+          </View>
+
+          {/* Colorful Salafi Manhaj Pillars */}
+          <View style={[styles.salafiPillarRow, isRTL && styles.rtlRow]}>
+            {[
+              {
+                label: language === 'ar' ? 'الكتاب' : language === 'am' ? 'ቁርኣን' : 'Quran',
+                color: '#34D399',
+                bg: 'rgba(16, 185, 129, 0.2)',
+                icon: 'book',
+              },
+              {
+                label: language === 'ar' ? 'السنة' : language === 'am' ? 'ሐዲሥ' : 'Sunnah',
+                color: '#FCD34D',
+                bg: 'rgba(245, 158, 11, 0.22)',
+                icon: 'sparkles',
+              },
+              {
+                label: language === 'ar' ? 'منهج السلف' : language === 'am' ? 'መንሐጀ ሰለፍ' : 'Salaf Manhaj',
+                color: '#A5B4FC',
+                bg: 'rgba(99, 102, 241, 0.24)',
+                icon: 'compass',
+              },
+            ].map((p, idx) => (
+              <View key={idx} style={[styles.salafiPillarChip, { backgroundColor: p.bg, borderColor: p.color }]}>
+                <Ionicons name={p.icon} size={11} color={p.color} />
+                <Text style={styles.salafiPillarText}>{p.label}</Text>
+              </View>
+            ))}
           </View>
 
           {/* Live Indicative Curriculum Stats Grid inside Welcome Banner */}
@@ -382,7 +536,11 @@ export const HomeScreen = ({ onOpenProfile }) => {
               }
               activeOpacity={0.85}
             >
-              <Ionicons name="play-circle" size={19} color="#022C22" />
+              {isPlaying && currentLesson ? (
+                <LiveWaveBars active color="#047857" height={16} />
+              ) : (
+                <Ionicons name="play-circle" size={19} color="#022C22" />
+              )}
               <Text style={styles.welcomePrimaryBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
                 {language === 'ar'
                   ? 'ابدأ الاستماع الآن'
@@ -407,7 +565,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </Animated.View>
       )}
 
       {/* Search Input Bar (FR-APP-40 & FR-APP-41) */}
@@ -446,11 +604,12 @@ export const HomeScreen = ({ onOpenProfile }) => {
         ]}
       >
         <View style={styles.syncLeft}>
-          <View
+          <Animated.View
             style={[
               styles.liveDot,
               isSyncing && styles.liveDotSyncing,
               isOffline && { backgroundColor: '#D97706' },
+              !isOffline && { transform: [{ scale: livePulse }] },
             ]}
           />
           <Text
@@ -1037,11 +1196,15 @@ export const HomeScreen = ({ onOpenProfile }) => {
                   },
                 ]}
               >
-                <Ionicons
-                  name={isCurrent && isPlaying ? 'pause' : 'play'}
-                  size={isSmallPhone ? 17 : 19}
-                  color={isCurrent ? '#FFFFFF' : catColor}
-                />
+                {isCurrent && isPlaying ? (
+                  <LiveWaveBars active color="#FFFFFF" height={15} />
+                ) : (
+                  <Ionicons
+                    name={isCurrent && isPlaying ? 'pause' : 'play'}
+                    size={isSmallPhone ? 17 : 19}
+                    color={isCurrent ? '#FFFFFF' : catColor}
+                  />
+                )}
               </View>
 
               <View style={[styles.lessonDetails, isRTL && { alignItems: 'flex-end' }]}>
@@ -1849,34 +2012,118 @@ const styles = StyleSheet.create({
     backgroundColor: '#042B24',
     borderColor: '#2DD4BF',
   },
+  heroTopMosaic: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+  },
   heroGlowOrbTop: {
     position: 'absolute',
     top: -45,
     right: -35,
-    width: 150,
-    height: 150,
-    borderRadius: 75,
-    backgroundColor: 'rgba(20, 184, 166, 0.22)',
+    width: 155,
+    height: 155,
+    borderRadius: 78,
+    backgroundColor: 'rgba(20, 184, 166, 0.26)',
   },
   heroGlowOrbBottom: {
     position: 'absolute',
     bottom: -55,
     left: -30,
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: 'rgba(245, 158, 11, 0.14)',
+    width: 145,
+    height: 145,
+    borderRadius: 72,
+    backgroundColor: 'rgba(245, 158, 11, 0.18)',
   },
-  heroGoldStripe: {
+  heroGlowOrbIndigo: {
     position: 'absolute',
-    top: 0,
-    left: 24,
-    right: 24,
-    height: 3,
-    borderBottomLeftRadius: 3,
-    borderBottomRightRadius: 3,
-    backgroundColor: '#FDE68A',
-    opacity: 0.85,
+    top: 35,
+    left: -55,
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: 'rgba(99, 102, 241, 0.16)',
+  },
+  heroGlowOrbRose: {
+    position: 'absolute',
+    bottom: -35,
+    right: 30,
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: 'rgba(225, 29, 72, 0.13)',
+  },
+  bismillahHeroRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    gap: 8,
+  },
+  bismillahHeroPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(253, 230, 138, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(253, 230, 138, 0.42)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 14,
+  },
+  bismillahHeroText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#FDE68A',
+  },
+  replaySplashBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(99, 102, 241, 0.28)',
+    borderWidth: 1,
+    borderColor: 'rgba(165, 180, 252, 0.45)',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  replaySplashText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#F8FAFC',
+  },
+  timeBlessingText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FDE68A',
+    marginBottom: 4,
+  },
+  heroStarWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 86,
+    height: 86,
+  },
+  salafiPillarRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 12,
+  },
+  salafiPillarChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  salafiPillarText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#F8FAFC',
   },
   welcomeTopRow: {
     flexDirection: 'row',

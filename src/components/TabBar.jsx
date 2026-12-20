@@ -1,10 +1,64 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Animated, View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { useResponsiveLayout } from '../utils/responsive';
 import { hexToRgba } from '../theme/palette';
+
+const AnimatedTabButton = ({ tab, isActive, isDark, iconSize, labelSize, onPress }) => {
+  const [scale] = useState(() => new Animated.Value(isActive ? 1.1 : 1));
+
+  useEffect(() => {
+    Animated.spring(scale, {
+      toValue: isActive ? 1.12 : 1,
+      friction: 5,
+      tension: 140,
+      useNativeDriver: true,
+    }).start();
+  }, [isActive, scale]);
+
+  return (
+    <TouchableOpacity
+      style={[
+        styles.tabItem,
+        isActive && { backgroundColor: hexToRgba(tab.color, isDark ? 0.2 : 0.12) },
+      ]}
+      onPress={onPress}
+      activeOpacity={0.75}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: isActive }}
+      accessibilityLabel={tab.label}
+    >
+      {isActive && <View style={[styles.activeTopIndicator, { backgroundColor: tab.color }]} />}
+      <Animated.View style={[styles.iconWrap, { transform: [{ scale }] }]}>
+        <Ionicons
+          name={isActive ? tab.iconActive : tab.icon}
+          size={iconSize}
+          color={isActive ? tab.color : isDark ? '#64748B' : '#94A3B8'}
+        />
+        {tab.badge > 0 && (
+          <View style={[styles.badge, { backgroundColor: isActive ? tab.color : '#0D9488' }]}>
+            <Text style={styles.badgeText}>{tab.badge > 99 ? '99+' : tab.badge}</Text>
+          </View>
+        )}
+      </Animated.View>
+      <Text
+        style={[
+          styles.tabLabel,
+          { fontSize: labelSize },
+          isDark && styles.tabLabelDark,
+          isActive && { color: isDark ? '#F8FAFC' : tab.color, fontWeight: '800' },
+        ]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.76}
+      >
+        {tab.label}
+      </Text>
+    </TouchableOpacity>
+  );
+};
 
 export const TabBar = () => {
   const { activeTab, setActiveTab, t, isRTL, theme, downloadedIds, savedPdfNames } = useApp();
@@ -43,50 +97,17 @@ export const TabBar = () => {
           },
         ]}
       >
-        {tabs.map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <TouchableOpacity
-              key={tab.key}
-              style={[
-                styles.tabItem,
-                isActive && { backgroundColor: hexToRgba(tab.color, isDark ? 0.18 : 0.11) },
-              ]}
-              onPress={() => setActiveTab(tab.key)}
-              activeOpacity={0.75}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isActive }}
-              accessibilityLabel={tab.label}
-            >
-              {isActive && <View style={[styles.activeTopIndicator, { backgroundColor: tab.color }]} />}
-              <View style={styles.iconWrap}>
-                <Ionicons
-                  name={isActive ? tab.iconActive : tab.icon}
-                  size={iconSize}
-                  color={isActive ? tab.color : isDark ? '#64748B' : '#94A3B8'}
-                />
-                {tab.badge > 0 && (
-                  <View style={[styles.badge, { backgroundColor: isActive ? tab.color : '#0D9488' }]}>
-                    <Text style={styles.badgeText}>{tab.badge > 99 ? '99+' : tab.badge}</Text>
-                  </View>
-                )}
-              </View>
-              <Text
-                style={[
-                  styles.tabLabel,
-                  { fontSize: labelSize },
-                  isDark && styles.tabLabelDark,
-                  isActive && { color: isDark ? '#F8FAFC' : tab.color, fontWeight: '800' },
-                ]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.76}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+        {tabs.map((tab) => (
+          <AnimatedTabButton
+            key={tab.key}
+            tab={tab}
+            isActive={activeTab === tab.key}
+            isDark={isDark}
+            iconSize={iconSize}
+            labelSize={labelSize}
+            onPress={() => setActiveTab(tab.key)}
+          />
+        ))}
       </View>
     </View>
   );

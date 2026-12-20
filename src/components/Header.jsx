@@ -1,9 +1,10 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Animated, View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { AppLogo } from './AppLogo';
 import { useResponsiveLayout } from '../utils/responsive';
+import { IslamicMosaicRibbon } from './IslamicGeometricArt';
 
 export const Header = ({ onOpenProfile }) => {
   const {
@@ -21,6 +22,18 @@ export const Header = ({ onOpenProfile }) => {
   const isDark = theme === 'dark';
   const { width, isSmallPhone, isTablet, horizontalPadding } = useResponsiveLayout(960);
   const compactOfflinePill = width < 395;
+  const [streakPulse] = useState(() => new Animated.Value(1));
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(streakPulse, { toValue: 1.07, duration: 1300, useNativeDriver: true }),
+        Animated.timing(streakPulse, { toValue: 1, duration: 1300, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [streakPulse]);
 
   // Dynamic Hijri + Gregorian date display
   const hijriString = React.useMemo(() => {
@@ -62,7 +75,7 @@ export const Header = ({ onOpenProfile }) => {
 
   return (
     <View style={[styles.headerOuter, isDark && styles.headerDark]}>
-      <View style={styles.topAccentRibbon} />
+      <IslamicMosaicRibbon height={3.5} />
       <View
         style={[
           styles.headerContainer,
@@ -149,18 +162,20 @@ export const Header = ({ onOpenProfile }) => {
           )}
 
           {/* Streak Pill */}
-          <TouchableOpacity
-            onPress={onOpenProfile}
-            style={[
-              styles.streakPill,
-              isSmallPhone && { paddingHorizontal: 6, paddingVertical: 4 },
-              isDark && styles.streakPillDark,
-            ]}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.streakFire}>🔥</Text>
-            <Text style={styles.streakCount}>{listeningStats.streakDays}</Text>
-          </TouchableOpacity>
+          <Animated.View style={{ transform: [{ scale: streakPulse }] }}>
+            <TouchableOpacity
+              onPress={onOpenProfile}
+              style={[
+                styles.streakPill,
+                isSmallPhone && { paddingHorizontal: 6, paddingVertical: 4 },
+                isDark && styles.streakPillDark,
+              ]}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.streakFire}>🔥</Text>
+              <Text style={styles.streakCount}>{listeningStats.streakDays}</Text>
+            </TouchableOpacity>
+          </Animated.View>
 
           {/* Profile Avatar Button */}
           <TouchableOpacity
@@ -219,11 +234,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#DCE7E4',
-  },
-  topAccentRibbon: {
-    width: '100%',
-    height: 3,
-    backgroundColor: '#0D9488',
   },
   headerContainer: {
     width: '100%',
