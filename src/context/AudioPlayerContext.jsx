@@ -45,6 +45,11 @@ export const AudioPlayerProvider = ({ children }) => {
   const sleepTimerRef = useRef(null);
   const currentLessonRef = useRef(null);
   const positionSecRef = useRef(0);
+  const durationSecRef = useRef(0);
+  const seekingHoldUntilRef = useRef(0);
+  const seekTargetRef = useRef(null);
+  const pendingSeekSecRef = useRef(null);
+  const isTrackLoadedRef = useRef(false);
   const listeningSecondsAccumulatorRef = useRef(0);
   const lastAccrualSecondRef = useRef(-1);
   const lastSavedSecondRef = useRef(-1);
@@ -80,6 +85,10 @@ export const AudioPlayerProvider = ({ children }) => {
   useEffect(() => {
     positionSecRef.current = positionSec;
   }, [positionSec]);
+
+  useEffect(() => {
+    durationSecRef.current = durationSec;
+  }, [durationSec]);
 
   // Configure background audio & exclusive focus before any playback starts
   useEffect(() => {
@@ -167,9 +176,16 @@ export const AudioPlayerProvider = ({ children }) => {
       const savedPos = playbackPositionsRef.current?.[lesson.id] || 0;
       const initialPos = initialSeekSec !== null ? initialSeekSec : savedPos;
 
+      isTrackLoadedRef.current = false;
+      pendingSeekSecRef.current = initialPos > 0 ? initialPos : null;
+      seekTargetRef.current = initialPos > 0 ? initialPos : null;
+      seekingHoldUntilRef.current = initialPos > 0 ? Date.now() + 1200 : 0;
+
       setPositionSec(initialPos);
       positionSecRef.current = initialPos;
-      setDurationSec(lesson.duration_sec || 1800);
+      const estDur = lesson.duration_sec || 1800;
+      setDurationSec(estDur);
+      durationSecRef.current = estDur;
 
       // Local-first offline check
       const localUri = downloadedFileMapRef.current?.[lesson.id] || getLocalAudioUriIfExists(lesson);
@@ -241,38 +257,61 @@ export const AudioPlayerProvider = ({ children }) => {
 
           if (status.isLoaded || status.playing) {
             setIsLoading(false);
-          }
-
-          if (status.currentTime !== undefined && !isNaN(status.currentTime)) {
-            const cur = Math.floor(status.currentTime);
-            positionSecRef.current = cur;
-            setPositionSec(cur);
-
-            if (cur > 0 && cur % 5 === 0 && cur !== lastSavedSecondRef.current && currentLessonRef.current) {
-              lastSavedSecondRef.current = cur;
-              savePlaybackPosition(currentLessonRef.current.id, cur);
-            }
-
-            if (cur !== lastAccrualSecondRef.current) {
-              lastAccrualSecondRef.current = cur;
-              listeningSecondsAccumulatorRef.current += 1;
-              if (listeningSecondsAccumulatorRef.current >= 60) {
-                listeningSecondsAccumulatorRef.current = 0;
-                addListeningMinutes(1);
-              }
-            }
-
-            const totalDur = status.duration || currentLessonRef.current?.duration_sec || 0;
-            if (totalDur > 60 && cur >= Math.floor(totalDur * 0.9)) {
-              const cid = currentLessonRef.current?.id;
-              if (cid && !completedLessonIdsRef.current?.has(cid)) {
-                markLessonComplete(cid);
+            if (!isTrackLoadedRef.current) {
+              isTrackLoadedRef.current = true;
+              if (pendingSeekSecRef.current !== null && pendingSeekSecRef.current > 0) {
+                const target = pendingSeekSecRef.current;
+                pendingSeekSecRef.current = null;
+                seekingHoldUntilRef.current = Date.now() + 1000;
+                seekTargetRef.current = target;
+                Promise.resolve(player.seekTo(target)).catch(() => {});
               }
             }
           }
 
           if (status.duration && status.duration > 0) {
-            setDurationSec(Math.floor(status.duration));
+            const dur = Math.floor(status.duration);
+            durationSecRef.current = dur;
+            setDurationSec(dur);
+          }
+
+          if (status.currentTime !== undefined && !isNaN(status.currentTime)) {
+            const cur = Math.floor(status.currentTime);
+            const isWithinSeekHold = Date.now() < seekingHoldUntilRef.current;
+            const target = seekTargetRef.current;
+            const isStalePreSeekTick = isWithinSeekHold && target !== null && Math.abs(cur - target) > 2;
+
+            // Prevent stale pre-seek status ticks from snapping the progress bar back
+            if (!isStalePreSeekTick) {
+              if (target !== null && Math.abs(cur - target) <= 2) {
+                seekingHoldUntilRef.current = 0;
+                seekTargetRef.current = null;
+              }
+              positionSecRef.current = cur;
+              setPositionSec(cur);
+
+              if (cur > 0 && cur % 5 === 0 && cur !== lastSavedSecondRef.current && currentLessonRef.current) {
+                lastSavedSecondRef.current = cur;
+                savePlaybackPosition(currentLessonRef.current.id, cur);
+              }
+
+              if (cur !== lastAccrualSecondRef.current) {
+                lastAccrualSecondRef.current = cur;
+                listeningSecondsAccumulatorRef.current += 1;
+                if (listeningSecondsAccumulatorRef.current >= 60) {
+                  listeningSecondsAccumulatorRef.current = 0;
+                  addListeningMinutes(1);
+                }
+              }
+
+              const totalDur = status.duration || currentLessonRef.current?.duration_sec || 0;
+              if (totalDur > 60 && cur >= Math.floor(totalDur * 0.9)) {
+                const cid = currentLessonRef.current?.id;
+                if (cid && !completedLessonIdsRef.current?.has(cid)) {
+                  markLessonComplete(cid);
+                }
+              }
+            }
           }
 
           if (status.playing !== undefined) {
@@ -471,26 +510,41 @@ export const AudioPlayerProvider = ({ children }) => {
     setIsPlaying((prev) => !prev);
   };
 
-  const seekTo = (targetSec) => {
-    const clamped = Math.max(0, Math.min(targetSec, durationSec || 7200));
-    didFinishCurrentTrackRef.current = false;
-    setPositionSec(clamped);
-    positionSecRef.current = clamped;
-    if (playerRef.current) {
-      try {
-        playerRef.current.seekTo(clamped);
-      } catch {
-        // ignore seek error
-      }
-    }
-    if (currentLesson) {
-      savePlaybackPosition(currentLesson.id, clamped);
-    }
-  };
+  const seekTo = useCallback(
+    (targetSec) => {
+      const maxDur = durationSecRef.current || currentLessonRef.current?.duration_sec || 7200;
+      const clamped = Math.max(0, Math.min(Math.round(targetSec), maxDur));
+      didFinishCurrentTrackRef.current = false;
+      seekingHoldUntilRef.current = Date.now() + 1000;
+      seekTargetRef.current = clamped;
+      setPositionSec(clamped);
+      positionSecRef.current = clamped;
 
-  const skipBy = (deltaSec) => {
-    seekTo(positionSecRef.current + deltaSec);
-  };
+      if (playerRef.current) {
+        if (!isTrackLoadedRef.current) {
+          pendingSeekSecRef.current = clamped;
+        }
+        try {
+          Promise.resolve(playerRef.current.seekTo(clamped)).catch(() => {});
+        } catch {
+          // ignore seek error
+        }
+      } else {
+        pendingSeekSecRef.current = clamped;
+      }
+      if (currentLessonRef.current) {
+        savePlaybackPosition(currentLessonRef.current.id, clamped);
+      }
+    },
+    [savePlaybackPosition]
+  );
+
+  const skipBy = useCallback(
+    (deltaSec) => {
+      seekTo(positionSecRef.current + deltaSec);
+    },
+    [seekTo]
+  );
 
   const changeSpeed = (newSpeed) => {
     setSpeed(newSpeed);

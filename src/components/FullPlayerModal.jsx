@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Modal,
   View,
@@ -79,8 +79,61 @@ export const FullPlayerModal = () => {
   const [showSleepModal, setShowSleepModal] = useState(false);
   const [showBookModal, setShowBookModal] = useState(false);
   const [playerViewMode, setPlayerViewMode] = useState('cover'); // 'cover' | 'blog' | 'pdf'
-  const [scrubberWidth, setScrubberWidth] = useState(Math.max(200, width - 48));
   const [isSavingBlog, setIsSavingBlog] = useState(false);
+  const [scrubSec, setScrubSec] = useState(null);
+
+  const trackRef = useRef(null);
+  const trackLayoutRef = useRef({ pageX: 24, width: Math.max(200, width - 48) });
+  const scrubSecRef = useRef(null);
+
+  const effectiveDuration = durationSec > 0 ? durationSec : currentLesson?.duration_sec || 0;
+
+  const updateScrubFromPageX = (pageX) => {
+    const { pageX: trackX, width: trackW } = trackLayoutRef.current;
+    if (!trackW || !effectiveDuration || pageX == null) return null;
+    const ratio = Math.max(0, Math.min(1, (pageX - trackX) / trackW));
+    const sec = Math.floor(ratio * effectiveDuration);
+    scrubSecRef.current = sec;
+    setScrubSec(sec);
+    return sec;
+  };
+
+  const handleScrubGrant = (evt) => {
+    const touchPageX = evt.nativeEvent.pageX;
+    if (trackRef.current && typeof trackRef.current.measure === 'function') {
+      trackRef.current.measure((_x, _y, w, _h, px) => {
+        if (w > 0) {
+          trackLayoutRef.current = { pageX: px, width: w };
+        }
+        updateScrubFromPageX(touchPageX);
+      });
+    } else {
+      updateScrubFromPageX(touchPageX);
+    }
+  };
+
+  const handleScrubMove = (evt) => {
+    updateScrubFromPageX(evt.nativeEvent.pageX);
+  };
+
+  const handleScrubRelease = (evt) => {
+    const finalSec = updateScrubFromPageX(evt.nativeEvent.pageX);
+    const target = finalSec !== null ? finalSec : scrubSecRef.current;
+    scrubSecRef.current = null;
+    setScrubSec(null);
+    if (target !== null && target !== undefined) {
+      seekTo(target);
+    }
+  };
+
+  const handleScrubTerminate = () => {
+    const target = scrubSecRef.current;
+    scrubSecRef.current = null;
+    setScrubSec(null);
+    if (target !== null && target !== undefined) {
+      seekTo(target);
+    }
+  };
 
   if (!currentLesson) return null;
 
@@ -122,7 +175,8 @@ export const FullPlayerModal = () => {
         ? currentLesson.title_am
         : currentLesson.title_en;
 
-  const progressPercent = durationSec > 0 ? (positionSec / durationSec) * 100 : 0;
+  const displayedPositionSec = scrubSec !== null ? scrubSec : positionSec;
+  const progressPercent = effectiveDuration > 0 ? Math.min(100, Math.max(0, (displayedPositionSec / effectiveDuration) * 100)) : 0;
 
   const onShare = async () => {
     try {
@@ -165,6 +219,7 @@ export const FullPlayerModal = () => {
           style={{ flex: 1 }}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
+          scrollEnabled={scrubSec === null}
           bounces={false}
         >
           {/* Inline Mode Switcher: Cover vs Live Blog Notes vs Attached PDF */}
@@ -377,32 +432,49 @@ export const FullPlayerModal = () => {
             </TouchableOpacity>
           </View>
 
-          {/* Scrubber / Progress Bar */}
+          {/* Scrubber / Progress Bar (supports both tap and drag) */}
           <View style={styles.progressContainer}>
-            <TouchableOpacity
-              style={styles.progressBarBackground}
-              activeOpacity={1}
-              onLayout={(e) => {
-                if (e.nativeEvent.layout.width > 0) {
-                  setScrubberWidth(e.nativeEvent.layout.width);
+            <View
+              ref={trackRef}
+              collapsable={false}
+              style={styles.scrubberHitArea}
+              onLayout={() => {
+                if (trackRef.current && typeof trackRef.current.measure === 'function') {
+                  trackRef.current.measure((_x, _y, w, _h, px) => {
+                    if (w > 0) {
+                      trackLayoutRef.current = { pageX: px, width: w };
+                    }
+                  });
                 }
               }}
-              onPress={(e) => {
-                const touchX = e.nativeEvent.locationX;
-                const ratio = Math.max(0, Math.min(1, touchX / scrubberWidth));
-                seekTo(Math.floor(ratio * durationSec));
-              }}
+              onStartShouldSetResponder={() => true}
+              onStartShouldSetResponderCapture={() => true}
+              onMoveShouldSetResponder={() => true}
+              onMoveShouldSetResponderCapture={() => true}
+              onResponderTerminationRequest={() => false}
+              onResponderGrant={handleScrubGrant}
+              onResponderMove={handleScrubMove}
+              onResponderRelease={handleScrubRelease}
+              onResponderTerminate={handleScrubTerminate}
             >
-              <View style={[styles.progressBarActive, { width: `${progressPercent}%` }]} />
-              <View style={[styles.sliderThumb, { left: `${Math.max(0, Math.min(95, progressPercent))}%` }]} />
-            </TouchableOpacity>
+              <View pointerEvents="none" style={[styles.progressBarBackground, isDark && { backgroundColor: '#203247' }]}>
+                <View style={[styles.progressBarActive, { width: `${progressPercent}%` }]} />
+                <View
+                  style={[
+                    styles.sliderThumb,
+                    scrubSec !== null && styles.sliderThumbActive,
+                    { left: `${progressPercent}%` },
+                  ]}
+                />
+              </View>
+            </View>
 
             <View style={styles.timeRow}>
-              <Text style={[styles.timeText, isDark && styles.timeTextDark]}>
-                {formatTime(positionSec)}
+              <Text style={[styles.timeText, scrubSec !== null && { color: '#0D9488', fontWeight: '800' }, isDark && styles.timeTextDark]}>
+                {formatTime(displayedPositionSec)}
               </Text>
               <Text style={[styles.timeText, isDark && styles.timeTextDark]}>
-                {formatTime(durationSec)}
+                {formatTime(effectiveDuration)}
               </Text>
             </View>
           </View>
@@ -916,28 +988,49 @@ const styles = StyleSheet.create({
   },
   progressContainer: {
     width: '100%',
-    paddingVertical: 10,
+    paddingVertical: 6,
+  },
+  scrubberHitArea: {
+    width: '100%',
+    height: 36,
+    justifyContent: 'center',
   },
   progressBarBackground: {
     width: '100%',
-    height: 6,
-    backgroundColor: '#E2E8F0',
-    borderRadius: 3,
+    height: 7,
+    backgroundColor: '#DCE7E4',
+    borderRadius: 4,
     position: 'relative',
     justifyContent: 'center',
   },
   progressBarActive: {
     height: '100%',
     backgroundColor: '#0D9488',
-    borderRadius: 3,
+    borderRadius: 4,
   },
   sliderThumb: {
     position: 'absolute',
-    width: 14,
-    height: 14,
-    borderRadius: 7,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    marginLeft: -9,
     backgroundColor: '#0D9488',
-    top: -4,
+    borderWidth: 2.5,
+    borderColor: '#FFFFFF',
+    top: -5.5,
+    shadowColor: '#0D9488',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  sliderThumbActive: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    marginLeft: -11,
+    top: -7.5,
+    backgroundColor: '#F59E0B',
   },
   timeRow: {
     flexDirection: 'row',
