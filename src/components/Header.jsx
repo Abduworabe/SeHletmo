@@ -62,6 +62,7 @@ export const Header = ({ onOpenProfile }) => {
 
   return (
     <View style={[styles.headerOuter, isDark && styles.headerDark]}>
+      <View style={styles.topAccentRibbon} />
       <View
         style={[
           styles.headerContainer,
@@ -217,7 +218,12 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: '#DCE7E4',
+  },
+  topAccentRibbon: {
+    width: '100%',
+    height: 3,
+    backgroundColor: '#0D9488',
   },
   headerContainer: {
     width: '100%',
@@ -227,8 +233,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   headerDark: {
-    backgroundColor: '#0F172A',
-    borderBottomColor: '#1E293B',
+    backgroundColor: '#08111B',
+    borderBottomColor: '#18283B',
   },
   leftSection: {
     flexDirection: 'row',

@@ -15,6 +15,7 @@ import { useAudioPlayer } from '../context/AudioPlayerContext';
 import { BookReaderModal } from '../components/BookReaderModal';
 import { getBookCover } from '../data/bookCovers';
 import { normalizeSearchText } from '../utils/textUtils';
+import { PALETTE, getCategoryColor, hexToRgba, getThemeTokens } from '../theme/palette';
 
 export const LibraryScreen = () => {
   const {
@@ -47,6 +48,7 @@ export const LibraryScreen = () => {
 
   const { playLesson, currentLesson, isPlaying } = useAudioPlayer();
   const isDark = theme === 'dark';
+  const T = getThemeTokens(isDark);
 
   const [readingLesson, setReadingLesson] = useState(null);
   const [libraryQuery, setLibraryQuery] = useState('');
@@ -93,50 +95,63 @@ export const LibraryScreen = () => {
       : { completed: 0, total: selectedSeries.total_parts || seriesLessons.length, percent: 0 };
     const isSeriesCompleted = seriesProg.total > 0 && seriesProg.completed >= seriesProg.total;
 
+    const seriesColor = getCategoryColor(selectedSeries.categoryId, PALETTE.teal);
+
     return (
       <ScrollView
-        style={[styles.container, isDark && styles.containerDark]}
+        style={[styles.container, { backgroundColor: T.bg }]}
         contentContainerStyle={styles.content}
       >
         <TouchableOpacity
           style={[styles.backButton, isRTL && styles.rtlRow]}
           onPress={() => setSelectedSeries(null)}
         >
-          <Ionicons name="arrow-back" size={20} color="#0D9488" />
-          <Text style={styles.backText}>{t.series}</Text>
+          <View style={[styles.backIconPill, { backgroundColor: hexToRgba(seriesColor, 0.14) }]}>
+            <Ionicons name={isRTL ? 'arrow-forward' : 'arrow-back'} size={18} color={seriesColor} />
+          </View>
+          <Text style={[styles.backText, { color: seriesColor }]}>{t.series}</Text>
         </TouchableOpacity>
 
         {/* Series Header Card */}
-        <View style={[styles.detailHero, isDark && styles.detailHeroDark]}>
+        <View
+          style={[
+            styles.detailHero,
+            { borderColor: isDark ? hexToRgba(seriesColor, 0.4) : hexToRgba(seriesColor, 0.3) },
+            isDark && styles.detailHeroDark,
+            T.cardShadow,
+          ]}
+        >
+          <View style={[styles.detailAccentStrip, { backgroundColor: seriesColor }]} />
           <Image source={getBookCover(selectedSeries.id)} style={styles.detailCover} resizeMode="cover" />
           <Text style={[styles.detailTitle, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}>
             {getTitle(selectedSeries)}
           </Text>
-          <Text style={styles.detailAuthor}>{selectedSeries.author}</Text>
+          <Text style={[styles.detailAuthor, { color: isDark ? '#5EEAD4' : seriesColor }]}>{selectedSeries.author}</Text>
           <Text style={[styles.detailDesc, isDark && styles.textMutedDark, isRTL && { textAlign: 'right' }]}>
             {getDesc(selectedSeries)}
           </Text>
 
           <View style={[styles.seriesProgressRow, isRTL && styles.rtlRow]}>
-            <View style={styles.badgePill}>
-              <Text style={styles.badgeText}>
-                {seriesProg.completed} / {selectedSeries.total_parts || seriesProg.total} {t.lessonCount}
+            <View style={[styles.badgePill, { backgroundColor: hexToRgba(seriesColor, isDark ? 0.24 : 0.12) }]}>
+              <Text style={[styles.badgeText, { color: isDark ? '#F8FAFC' : seriesColor }]}>
+                {seriesProg.completed} / {selectedSeries.total_parts || seriesProg.total} {t.lessonCount} ({seriesProg.percent}%)
               </Text>
             </View>
             {isSeriesCompleted && (
               <View style={[styles.badgePill, { backgroundColor: '#ECFDF5' }]}>
-                <Text style={[styles.badgeText, { color: '#047857' }]}>Completed</Text>
+                <Text style={[styles.badgeText, { color: '#047857' }]}>Completed ✓</Text>
               </View>
             )}
           </View>
 
           {/* Series Progress Bar (FR-APP-13) */}
-          <View style={styles.progressTrackWide}>
+          <View style={[styles.progressTrackWide, isDark && { backgroundColor: '#203247' }]}>
             <View
               style={[
                 styles.progressFillWide,
                 {
                   width: `${Math.min(100, Math.max(0, seriesProg.percent || 0))}%`,
+                  backgroundColor: seriesColor,
                 },
               ]}
             />
@@ -145,7 +160,7 @@ export const LibraryScreen = () => {
           {/* Download Whole Series & Open Kitab PDF Buttons */}
           <View style={[styles.heroActionRow, isRTL && styles.rtlRow]}>
             <TouchableOpacity
-              style={[styles.downloadSeriesBtn, isDownloadingThisSeries && { opacity: 0.8 }]}
+              style={[styles.downloadSeriesBtn, { backgroundColor: seriesColor }, isDownloadingThisSeries && { opacity: 0.8 }]}
               onPress={() => downloadWholeSeries(selectedSeries.id)}
               disabled={isDownloadingThisSeries}
               activeOpacity={0.8}
@@ -168,7 +183,7 @@ export const LibraryScreen = () => {
 
             {selectedSeries.book_pdf_url && (
               <TouchableOpacity
-                style={[styles.downloadSeriesBtn, { backgroundColor: '#F59E0B' }]}
+                style={[styles.downloadSeriesBtn, { backgroundColor: '#D97706' }]}
                 onPress={() => {
                   openPdfInApp(
                     selectedSeries.book_pdf_url,
@@ -196,8 +211,8 @@ export const LibraryScreen = () => {
             style={[styles.sortPill, isDark && styles.filterBarDark]}
             onPress={() => setSortAsc((prev) => !prev)}
           >
-            <Ionicons name={sortAsc ? 'arrow-up' : 'arrow-down'} size={13} color="#0D9488" />
-            <Text style={styles.sortPillText}>
+            <Ionicons name={sortAsc ? 'arrow-up' : 'arrow-down'} size={13} color={seriesColor} />
+            <Text style={[styles.sortPillText, { color: isDark ? '#5EEAD4' : seriesColor }]}>
               {sortAsc ? (language === 'am' ? 'ከ 1 → መጨረሻ' : '1 → N') : (language === 'am' ? 'የቅርብ መጀመሪያ' : 'N → 1')}
             </Text>
           </TouchableOpacity>
@@ -215,16 +230,24 @@ export const LibraryScreen = () => {
                 styles.lessonItem,
                 isDark && styles.lessonItemDark,
                 isCurrent && (isDark ? styles.lessonItemCurrentDark : styles.lessonItemCurrent),
+                T.cardShadow,
                 isRTL && styles.rtlRow,
               ]}
               onPress={() => playLesson(lesson)}
               activeOpacity={0.8}
             >
-              <View style={styles.partBadge}>
+              <View
+                style={[
+                  styles.partBadge,
+                  {
+                    backgroundColor: isCurrent ? seriesColor : hexToRgba(seriesColor, isDark ? 0.24 : 0.14),
+                  },
+                ]}
+              >
                 {isCurrent ? (
-                  <Ionicons name={isPlaying ? 'pause' : 'play'} size={15} color="#0D9488" />
+                  <Ionicons name={isPlaying ? 'pause' : 'play'} size={15} color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.partNumber}>{lesson.part || 1}</Text>
+                  <Text style={[styles.partNumber, { color: isDark ? '#F8FAFC' : seriesColor }]}>{lesson.part || 1}</Text>
                 )}
               </View>
 
@@ -233,7 +256,7 @@ export const LibraryScreen = () => {
                   style={[
                     styles.lessonTitle,
                     isDark && styles.textLight,
-                    isCurrent && { color: '#0D9488' },
+                    isCurrent && { color: seriesColor },
                   ]}
                   numberOfLines={1}
                 >
@@ -253,7 +276,7 @@ export const LibraryScreen = () => {
                         });
                       }}
                     >
-                      <Ionicons name={(lesson.book_pdf_url || selectedSeries.book_pdf_url) ? 'document-text-outline' : 'book-outline'} size={12} color="#0D9488" />
+                      <Ionicons name={(lesson.book_pdf_url || selectedSeries.book_pdf_url) ? 'document-text-outline' : 'book-outline'} size={12} color="#B45309" />
                       <Text style={styles.bookBadgeText}>
                         {(lesson.book_pdf_url || selectedSeries.book_pdf_url) ? 'PDF + Blog' : 'Blog'}
                       </Text>
@@ -279,7 +302,7 @@ export const LibraryScreen = () => {
                   <Ionicons
                     name={isDownloaded ? 'checkmark-circle' : 'arrow-down-circle-outline'}
                     size={24}
-                    color={isDownloaded ? '#0D9488' : isDark ? '#94A3B8' : '#64748B'}
+                    color={isDownloaded ? '#059669' : T.textMuted}
                   />
                 )}
               </TouchableOpacity>
@@ -329,68 +352,51 @@ export const LibraryScreen = () => {
   );
 
   return (
-    <View style={[styles.container, isDark && styles.containerDark]}>
+    <View style={[styles.container, { backgroundColor: T.bg }]}>
       {/* Top Segmented Controls */}
       <View style={[styles.segmentContainer, isDark && styles.segmentDark, isRTL && styles.rtlRow]}>
-        <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'categories' && (isDark ? styles.segmentBtnActiveDark : styles.segmentBtnActive)]}
-          onPress={() => {
-            setActiveTab('categories');
-            setSelectedCategory(null);
-          }}
-        >
-          <Text
-            style={[
-              styles.segmentText,
-              activeTab === 'categories' && styles.segmentTextActive,
-              isDark && activeTab !== 'categories' && styles.textMutedDark,
-            ]}
-          >
-            {t.categories}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'series' && (isDark ? styles.segmentBtnActiveDark : styles.segmentBtnActive)]}
-          onPress={() => {
-            setActiveTab('series');
-            setSelectedCategory(null);
-          }}
-        >
-          <Text
-            style={[
-              styles.segmentText,
-              activeTab === 'series' && styles.segmentTextActive,
-              isDark && activeTab !== 'series' && styles.textMutedDark,
-            ]}
-          >
-            {t.series}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.segmentBtn, activeTab === 'pdfs' && (isDark ? styles.segmentBtnActiveDark : styles.segmentBtnActive)]}
-          onPress={() => {
-            setActiveTab('pdfs');
-            setSelectedCategory(null);
-          }}
-        >
-          <Text
-            style={[
-              styles.segmentText,
-              activeTab === 'pdfs' && styles.segmentTextActive,
-              isDark && activeTab !== 'pdfs' && styles.textMutedDark,
-            ]}
-          >
-            PDF ({(pdfs || []).length})
-          </Text>
-        </TouchableOpacity>
+        {[
+          { key: 'categories', label: t.categories, icon: 'grid', color: '#0D9488' },
+          { key: 'series', label: t.series, icon: 'library', color: '#4F46E5' },
+          { key: 'pdfs', label: `PDF (${(pdfs || []).length})`, icon: 'document-text', color: '#D97706' },
+        ].map((tabItem) => {
+          const isAct = activeTab === tabItem.key;
+          return (
+            <TouchableOpacity
+              key={tabItem.key}
+              style={[
+                styles.segmentBtn,
+                isAct && { backgroundColor: tabItem.color },
+              ]}
+              onPress={() => {
+                setActiveTab(tabItem.key);
+                setSelectedCategory(null);
+              }}
+            >
+              <Ionicons
+                name={tabItem.icon}
+                size={14}
+                color={isAct ? '#FFFFFF' : T.textMuted}
+              />
+              <Text
+                style={[
+                  styles.segmentText,
+                  isDark && !isAct && styles.textMutedDark,
+                  isAct && { color: '#FFFFFF' },
+                ]}
+                numberOfLines={1}
+              >
+                {tabItem.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {/* Library Filter Search Bar */}
       {(activeTab === 'series' || activeTab === 'pdfs' || selectedCategory) && (
         <View style={[styles.librarySearchBar, isDark && styles.segmentDark, isRTL && styles.rtlRow]}>
-          <Ionicons name="search" size={17} color="#94A3B8" />
+          <Ionicons name="search" size={17} color="#0D9488" />
           <TextInput
             style={[styles.librarySearchInput, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}
             placeholder={
@@ -398,13 +404,13 @@ export const LibraryScreen = () => {
                 ? language === 'am' ? 'PDF ኪታብ ይፈልጉ...' : 'Filter PDFs...'
                 : language === 'am' ? 'ኪታብ ወይም ደርስ ይፈልጉ...' : 'Filter series or lessons...'
             }
-            placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+            placeholderTextColor={T.textMuted}
             value={libraryQuery}
             onChangeText={setLibraryQuery}
           />
           {libraryQuery.length > 0 && (
             <TouchableOpacity onPress={() => setLibraryQuery('')}>
-              <Ionicons name="close-circle" size={17} color="#94A3B8" />
+              <Ionicons name="close-circle" size={17} color={T.textMuted} />
             </TouchableOpacity>
           )}
         </View>
@@ -413,12 +419,22 @@ export const LibraryScreen = () => {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {/* Selected Category Filter Indicator */}
         {selectedCategory && (
-          <View style={[styles.filterBar, isDark && styles.filterBarDark, isRTL && styles.rtlRow]}>
+          <View
+            style={[
+              styles.filterBar,
+              {
+                backgroundColor: hexToRgba(selectedCategory.color || PALETTE.teal, isDark ? 0.16 : 0.10),
+                borderColor: hexToRgba(selectedCategory.color || PALETTE.teal, 0.35),
+              },
+              isRTL && styles.rtlRow,
+            ]}
+          >
             <Text style={[styles.filterText, isDark && styles.textLight]}>
-              Filtered by: <Text style={{ color: '#0D9488', fontWeight: '800' }}>{getTitle(selectedCategory)}</Text>
+              {language === 'am' ? 'ምድብ፡ ' : 'Category: '}
+              <Text style={{ color: selectedCategory.color || '#0D9488', fontWeight: '800' }}>{getTitle(selectedCategory)}</Text>
             </Text>
             <TouchableOpacity onPress={() => setSelectedCategory(null)}>
-              <Ionicons name="close-circle" size={20} color="#0D9488" />
+              <Ionicons name="close-circle" size={20} color={selectedCategory.color || '#0D9488'} />
             </TouchableOpacity>
           </View>
         )}
@@ -426,24 +442,39 @@ export const LibraryScreen = () => {
         {/* Categories Tab (FR-APP-16) */}
         {activeTab === 'categories' && !selectedCategory && (
           <View style={styles.categoryGrid}>
-            {categories.map((cat) => (
-              <TouchableOpacity
-                key={cat.id}
-                style={[styles.categoryCard, isDark && styles.categoryCardDark]}
-                onPress={() => setSelectedCategory(cat)}
-                activeOpacity={0.8}
-              >
-                <View style={[styles.catIconWrap, { backgroundColor: `${cat.color}20` }]}>
-                  <Ionicons name={cat.icon || 'book'} size={24} color={cat.color} />
-                </View>
-                <Text style={[styles.catName, isDark && styles.textLight]} numberOfLines={2}>
-                  {getTitle(cat)}
-                </Text>
-                <Text style={[styles.catItemCount, isDark && styles.textMutedDark]}>
-                  {cat.itemCount} {t.lessonCount}
-                </Text>
-              </TouchableOpacity>
-            ))}
+            {categories.map((cat) => {
+              const catCol = cat.color || getCategoryColor(cat.id);
+              return (
+                <TouchableOpacity
+                  key={cat.id}
+                  style={[
+                    styles.categoryCard,
+                    {
+                      backgroundColor: isDark ? hexToRgba(catCol, 0.13) : hexToRgba(catCol, 0.07),
+                      borderColor: isDark ? hexToRgba(catCol, 0.38) : hexToRgba(catCol, 0.28),
+                    },
+                    T.cardShadow,
+                  ]}
+                  onPress={() => setSelectedCategory(cat)}
+                  activeOpacity={0.82}
+                >
+                  <View style={styles.catTopRow}>
+                    <View style={[styles.catIconWrap, { backgroundColor: catCol }]}>
+                      <Ionicons name={cat.icon || 'book'} size={22} color="#FFFFFF" />
+                    </View>
+                    <View style={[styles.catCountPill, { backgroundColor: isDark ? '#101D2C' : '#FFFFFF' }]}>
+                      <Text style={[styles.catCountPillText, { color: catCol }]}>{cat.itemCount}</Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.catName, isDark && styles.textLight]} numberOfLines={2}>
+                    {getTitle(cat)}
+                  </Text>
+                  <Text style={[styles.catItemCount, { color: catCol, fontWeight: '700' }]}>
+                    {cat.itemCount} {t.lessonCount} →
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         )}
 
@@ -452,30 +483,47 @@ export const LibraryScreen = () => {
           <View>
             {displaySeries.map((s) => {
               const prog = getSeriesProgress ? getSeriesProgress(s.id) : { completed: 0, total: s.total_parts || 0, percent: 0 };
+              const sCol = getCategoryColor(s.categoryId, PALETTE.teal);
               return (
                 <TouchableOpacity
                   key={s.id}
-                  style={[styles.seriesListItem, isDark && styles.seriesCardDark, isRTL && styles.rtlRow]}
+                  style={[
+                    styles.seriesListItem,
+                    { borderLeftWidth: isRTL ? 1 : 4, borderRightWidth: isRTL ? 4 : 1 },
+                    { borderLeftColor: isRTL ? T.border : sCol, borderRightColor: isRTL ? sCol : T.border },
+                    isDark && styles.seriesCardDark,
+                    T.cardShadow,
+                    isRTL && styles.rtlRow,
+                  ]}
                   onPress={() => setSelectedSeries(s)}
-                  activeOpacity={0.8}
+                  activeOpacity={0.82}
                 >
                   <Image source={getBookCover(s.id)} style={styles.seriesListCover} resizeMode="cover" />
                   <View style={[styles.seriesListInfo, isRTL && { alignItems: 'flex-end' }]}>
                     <Text style={[styles.seriesListTitle, isDark && styles.textLight]} numberOfLines={1}>
                       {getTitle(s)}
                     </Text>
-                    <Text style={styles.seriesListAuthor} numberOfLines={1}>{s.author}</Text>
+                    <Text style={[styles.seriesListAuthor, { color: isDark ? '#5EEAD4' : sCol }]} numberOfLines={1}>{s.author}</Text>
                     <Text style={[styles.seriesListDesc, isDark && styles.textMutedDark]} numberOfLines={2}>
                       {getDesc(s)}
                     </Text>
-                    <Text style={styles.seriesListParts}>
-                      {prog.completed} / {s.total_parts || prog.total} {t.lessonCount}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <View style={[styles.seriesListPill, { backgroundColor: hexToRgba(sCol, isDark ? 0.22 : 0.12) }]}>
+                        <Text style={[styles.seriesListParts, { color: isDark ? '#F8FAFC' : sCol }]}>
+                          {prog.completed} / {s.total_parts || prog.total} {t.lessonCount}
+                        </Text>
+                      </View>
+                      {s.book_pdf_url && (
+                        <View style={styles.seriesPdfTag}>
+                          <Text style={styles.seriesPdfTagText}>PDF</Text>
+                        </View>
+                      )}
+                    </View>
                   </View>
                   <Ionicons
                     name={isRTL ? 'chevron-back' : 'chevron-forward'}
                     size={20}
-                    color={isDark ? '#64748B' : '#94A3B8'}
+                    color={sCol}
                   />
                 </TouchableOpacity>
               );
@@ -649,10 +697,10 @@ export const LibraryScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F3F7F6',
   },
   containerDark: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#08111B',
   },
   content: {
     padding: 16,
@@ -665,31 +713,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     margin: 16,
     marginBottom: 8,
-    backgroundColor: '#E2E8F0',
-    borderRadius: 12,
+    backgroundColor: '#E2ECE9',
+    borderRadius: 15,
     padding: 4,
+    gap: 4,
   },
   segmentDark: {
-    backgroundColor: '#1E293B',
+    backgroundColor: '#101D2C',
   },
   segmentBtn: {
     flex: 1,
-    paddingVertical: 8,
+    flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 10,
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 9,
+    borderRadius: 11,
   },
   segmentBtnActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
+    backgroundColor: '#0D9488',
   },
   segmentBtnActiveDark: {
-    backgroundColor: '#0F2926',
-    borderWidth: 1,
-    borderColor: '#0D9488',
+    backgroundColor: '#0F766E',
   },
   librarySearchBar: {
     flexDirection: 'row',
@@ -697,11 +742,11 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 8,
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 14,
     paddingHorizontal: 12,
-    height: 40,
+    height: 44,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#DCE7E4',
     gap: 8,
   },
   librarySearchInput: {
@@ -720,24 +765,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     backgroundColor: '#F0FDFA',
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 11,
+    borderRadius: 11,
     borderWidth: 1,
     borderColor: '#CCFBF1',
   },
   sortPillText: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#0D9488',
   },
   segmentText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 12.5,
+    fontWeight: '800',
     color: '#64748B',
   },
   segmentTextActive: {
-    color: '#0D9488',
+    color: '#FFFFFF',
   },
   textLight: {
     color: '#F8FAFC',
@@ -751,14 +796,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#F0FDFA',
     padding: 12,
-    borderRadius: 12,
+    borderRadius: 14,
     marginBottom: 16,
     borderWidth: 1,
     borderColor: '#CCFBF1',
   },
   filterBarDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#203247',
   },
   filterText: {
     fontSize: 13,
@@ -772,109 +817,161 @@ const styles = StyleSheet.create({
   categoryCard: {
     width: '48%',
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderRadius: 20,
+    padding: 15,
+    borderWidth: 1.3,
+    borderColor: '#DCE7E4',
     alignItems: 'flex-start',
   },
   categoryCardDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#203247',
+  },
+  catTopRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
   },
   catIconWrap: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 10,
+  },
+  catCountPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  catCountPillText: {
+    fontSize: 11,
+    fontWeight: '900',
   },
   catName: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#0F172A',
     marginBottom: 4,
   },
   catItemCount: {
-    fontSize: 12,
+    fontSize: 11.5,
     color: '#64748B',
   },
   seriesListItem: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 12,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#DCE7E4',
     gap: 12,
   },
   seriesCardDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#203247',
   },
   seriesListCover: {
-    width: 70,
-    height: 70,
-    borderRadius: 12,
+    width: 72,
+    height: 72,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
   seriesListInfo: {
     flex: 1,
   },
   seriesListTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#0F172A',
     marginBottom: 2,
   },
   seriesListAuthor: {
     fontSize: 12,
     color: '#0D9488',
-    fontWeight: '600',
+    fontWeight: '700',
     marginBottom: 4,
   },
   seriesListDesc: {
     fontSize: 12,
     color: '#64748B',
     lineHeight: 16,
-    marginBottom: 4,
+    marginBottom: 6,
+  },
+  seriesListPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
   },
   seriesListParts: {
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '800',
     color: '#475569',
+  },
+  seriesPdfTag: {
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 7,
+  },
+  seriesPdfTagText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#B45309',
   },
   backButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginBottom: 16,
+    gap: 8,
+    marginBottom: 14,
+  },
+  backIconPill: {
+    width: 32,
+    height: 32,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   backText: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#0D9488',
   },
   detailHero: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 18,
+    borderRadius: 24,
+    padding: 20,
     alignItems: 'center',
     marginBottom: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderWidth: 1.3,
+    borderColor: '#DCE7E4',
+    overflow: 'hidden',
+    position: 'relative',
   },
   detailHeroDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#203247',
+  },
+  detailAccentStrip: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 5,
   },
   detailCover: {
-    width: 120,
-    height: 120,
-    borderRadius: 16,
+    width: 124,
+    height: 124,
+    borderRadius: 18,
+    marginTop: 6,
     marginBottom: 14,
+    borderWidth: 2,
+    borderColor: '#FDE68A',
   },
   detailTitle: {
     fontSize: 17,
@@ -921,16 +1018,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 12,
-    marginBottom: 8,
+    marginBottom: 9,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#DCE7E4',
     gap: 12,
   },
   lessonItemDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#203247',
   },
   lessonItemCurrent: {
     borderColor: '#0D9488',
@@ -938,7 +1035,7 @@ const styles = StyleSheet.create({
   },
   lessonItemCurrentDark: {
     borderColor: '#14B8A6',
-    backgroundColor: '#0F2926',
+    backgroundColor: '#0C2927',
   },
   partBadge: {
     width: 32,
@@ -1003,11 +1100,11 @@ const styles = StyleSheet.create({
   },
   pdfCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 14,
+    borderRadius: 18,
+    padding: 15,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#FDE68A',
   },
   pdfCardTop: {
     flexDirection: 'row',
@@ -1018,7 +1115,7 @@ const styles = StyleSheet.create({
   pdfIconBox: {
     width: 48,
     height: 48,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: '#FEF2F2',
     justifyContent: 'center',
     alignItems: 'center',
@@ -1035,13 +1132,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#0D9488',
-    paddingVertical: 9,
-    borderRadius: 10,
+    backgroundColor: '#D97706',
+    paddingVertical: 10,
+    borderRadius: 12,
   },
   pdfOpenBtnText: {
     color: '#FFFFFF',
-    fontWeight: '700',
+    fontWeight: '800',
     fontSize: 13,
   },
   pdfTgBtn: {
@@ -1051,10 +1148,10 @@ const styles = StyleSheet.create({
     gap: 5,
     backgroundColor: '#F0FDFA',
     paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 10,
+    paddingVertical: 10,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#CCFBF1',
+    borderColor: '#99F6E4',
   },
   pdfTgBtnText: {
     color: '#0D9488',
@@ -1085,17 +1182,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#ECFDF5',
+    backgroundColor: '#FFFBEB',
     paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderRadius: 6,
-    borderWidth: 0.5,
-    borderColor: '#A7F3D0',
+    paddingHorizontal: 7,
+    borderRadius: 7,
+    borderWidth: 0.8,
+    borderColor: '#FDE68A',
     marginRight: 6,
   },
   bookBadgeText: {
     fontSize: 10,
-    fontWeight: '700',
-    color: '#047857',
+    fontWeight: '800',
+    color: '#B45309',
   },
 });

@@ -21,6 +21,7 @@ import {
   getProxyOrigin,
 } from '../config/streamConfig';
 import { GITHUB_RELEASES_PAGE } from '../services/appUpdateService';
+import { getThemeTokens } from '../theme/palette';
 
 const DEVELOPER_INFO = {
   name: 'Abdilkerim Juhar',
@@ -66,6 +67,7 @@ export const MoreScreen = ({ onOpenProfile }) => {
   } = useApp();
 
   const isDark = theme === 'dark';
+  const T = getThemeTokens(isDark);
   const [isProxyEditorOpen, setIsProxyEditorOpen] = useState(false);
   const [proxyInput, setProxyInput] = useState(customProxyOrigin || getProxyOrigin());
   const [versionTapCount, setVersionTapCount] = useState(0);
@@ -129,24 +131,25 @@ export const MoreScreen = ({ onOpenProfile }) => {
 
   return (
     <ScrollView
-      style={[styles.container, isDark && styles.containerDark]}
+      style={[styles.container, { backgroundColor: T.bg }]}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
       {/* Profile, Account & Achievements Quick Tile */}
       {onOpenProfile && (
-        <View style={[styles.profileBannerWrap, isDark && styles.cardDark]}>
+        <View style={[styles.profileBannerWrap, T.cardShadow]}>
+          <View pointerEvents="none" style={styles.profileBannerGlow} />
           <TouchableOpacity
             style={[styles.profileBannerInner, isRTL && styles.rtlRow]}
             onPress={onOpenProfile}
             activeOpacity={0.8}
           >
             <View style={styles.profileAvatarMini}>
-              <Ionicons name="person" size={24} color="#0D9488" />
+              <Ionicons name="person" size={24} color="#022C22" />
             </View>
             <View style={[styles.profileBannerInfo, isRTL && { alignItems: 'flex-end' }]}>
-              <Text style={[styles.profileBannerName, isDark && styles.textLight]}>{user.name}</Text>
-              <Text style={[styles.profileAccountSub, isDark && styles.textMutedDark]} numberOfLines={1}>
+              <Text style={styles.profileBannerName}>{user.name}</Text>
+              <Text style={styles.profileAccountSub} numberOfLines={1}>
                 {user.isLoggedIn && user.email
                   ? user.email
                   : language === 'ar'
@@ -165,12 +168,12 @@ export const MoreScreen = ({ onOpenProfile }) => {
             <Ionicons
               name={isRTL ? 'chevron-back' : 'chevron-forward'}
               size={20}
-              color={isDark ? '#64748B' : '#94A3B8'}
+              color="#FDE68A"
             />
           </TouchableOpacity>
 
           {!user.isLoggedIn && (
-            <View style={[styles.moreAuthRow, isDark && styles.borderDark, isRTL && styles.rtlRow]}>
+            <View style={[styles.moreAuthRow, isRTL && styles.rtlRow]}>
               <TouchableOpacity
                 style={styles.moreSignInBtn}
                 onPress={() => {
@@ -178,20 +181,20 @@ export const MoreScreen = ({ onOpenProfile }) => {
                   setIsAuthModalVisible(true);
                 }}
               >
-                <Ionicons name="log-in-outline" size={15} color="#FFFFFF" />
+                <Ionicons name="log-in-outline" size={15} color="#022C22" />
                 <Text style={styles.moreSignInText}>
                   {language === 'ar' ? 'تسجيل الدخول' : language === 'am' ? 'ግባ (Sign In)' : 'Sign In'}
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.moreSignUpBtn, isDark && styles.moreSignUpBtnDark]}
+                style={styles.moreSignUpBtn}
                 onPress={() => {
                   setAuthModalMode('signup');
                   setIsAuthModalVisible(true);
                 }}
               >
-                <Ionicons name="person-add-outline" size={15} color="#0D9488" />
+                <Ionicons name="person-add-outline" size={15} color="#FFFFFF" />
                 <Text style={styles.moreSignUpText}>
                   {language === 'ar' ? 'حساب جديد' : language === 'am' ? 'ተመዝገብ (Sign Up)' : 'Sign Up'}
                 </Text>
@@ -201,34 +204,45 @@ export const MoreScreen = ({ onOpenProfile }) => {
         </View>
       )}
 
-      {/* Official Telegram Channel Card */}
-      <View style={[styles.channelCard, isDark && styles.cardDark, { gap: 8 }]}>
+      {/* Quick Dashboards Card */}
+      <View style={[styles.channelCard, isDark && styles.cardDark, T.cardShadow, { gap: 10 }]}>
         <TouchableOpacity
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}
+          style={{ flexDirection: isRTL ? 'row-reverse' : 'row', alignItems: 'center', gap: 12, paddingVertical: 4 }}
           onPress={() => setIsUserDashboardVisible(true)}
         >
-          <Ionicons name="stats-chart" size={20} color="#0D9488" />
-          <Text style={[{ flex: 1, fontSize: 14, fontWeight: '700', color: '#0F172A' }, isDark && styles.textLight]}>
+          <View style={[styles.rowIconBox, { backgroundColor: isDark ? '#312E81' : '#EEF2FF' }]}>
+            <Ionicons name="stats-chart" size={18} color="#4F46E5" />
+          </View>
+          <Text style={[{ flex: 1, fontSize: 14, fontWeight: '800', color: T.text }]}>
             {language === 'am' ? 'የተማሪ ዳሽቦርድ፣ ግቦች & Activity Graph' : 'Student Dashboard, Goals & Activity Graph'}
           </Text>
-          <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#94A3B8" />
+          <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#4F46E5" />
         </TouchableOpacity>
         {isCurrentUserAdmin && (
           <TouchableOpacity
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}
+            style={{
+              flexDirection: isRTL ? 'row-reverse' : 'row',
+              alignItems: 'center',
+              gap: 12,
+              paddingTop: 10,
+              borderTopWidth: 1,
+              borderTopColor: T.border,
+            }}
             onPress={() => setIsAdminDashboardVisible(true)}
           >
-            <Ionicons name="shield-checkmark" size={20} color="#0D9488" />
-            <Text style={[{ flex: 1, fontSize: 14, fontWeight: '700', color: '#0F172A' }, isDark && styles.textLight]}>
+            <View style={[styles.rowIconBox, { backgroundColor: isDark ? '#451A03' : '#FEF3C7' }]}>
+              <Ionicons name="shield-checkmark" size={18} color="#D97706" />
+            </View>
+            <Text style={[{ flex: 1, fontSize: 14, fontWeight: '800', color: T.text }]}>
               {language === 'am' ? 'አድሚን ዳሽቦርድ (Admin Control Panel)' : 'Admin Dashboard (Manage Content & Users)'}
             </Text>
-            <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#94A3B8" />
+            <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#D97706" />
           </TouchableOpacity>
         )}
       </View>
 
       {/* Official Telegram Channel Card */}
-      <View style={[styles.channelCard, isDark && styles.cardDark]}>
+      <View style={[styles.channelCard, { borderColor: isDark ? '#0369A1' : '#BAE6FD' }, isDark && styles.cardDark, T.cardShadow]}>
         <View style={[styles.channelRow, isRTL && styles.rtlRow]}>
           <AppLogo size={52} showText={false} />
           <View style={[styles.channelInfo, isRTL && { alignItems: 'flex-end' }]}>
@@ -737,10 +751,10 @@ export const MoreScreen = ({ onOpenProfile }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F3F7F6',
   },
   containerDark: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#08111B',
   },
   content: {
     padding: 16,
@@ -753,10 +767,10 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   sectionTitle: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontSize: 15.5,
+    fontWeight: '900',
     color: '#0F172A',
-    marginBottom: 8,
+    marginBottom: 9,
   },
   textLight: {
     color: '#F8FAFC',
@@ -766,14 +780,21 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 18,
     paddingHorizontal: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#DCE7E4',
   },
   cardDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#203247',
+  },
+  rowIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   langOption: {
     flexDirection: 'row',
@@ -902,12 +923,23 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   profileBannerWrap: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 14,
+    backgroundColor: '#033429',
+    borderRadius: 22,
+    padding: 16,
     marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderWidth: 1.5,
+    borderColor: '#14B8A6',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  profileBannerGlow: {
+    position: 'absolute',
+    top: -40,
+    right: -30,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    backgroundColor: 'rgba(20, 184, 166, 0.22)',
   },
   profileBannerInner: {
     flexDirection: 'row',
@@ -915,17 +947,17 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   profileAccountSub: {
-    fontSize: 11,
-    color: '#64748B',
+    fontSize: 11.5,
+    color: '#CCFBF1',
     marginBottom: 3,
   },
   moreAuthRow: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 12,
+    marginTop: 14,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: 'rgba(255, 255, 255, 0.16)',
   },
   moreSignInBtn: {
     flex: 1,
@@ -933,14 +965,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#0D9488',
-    paddingVertical: 9,
-    borderRadius: 10,
+    backgroundColor: '#FDE68A',
+    paddingVertical: 10,
+    borderRadius: 12,
   },
   moreSignInText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
+    color: '#022C22',
+    fontSize: 12.5,
+    fontWeight: '800',
   },
   moreSignUpBtn: {
     flex: 1,
@@ -948,44 +980,44 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#F0FDFA',
-    paddingVertical: 9,
-    borderRadius: 10,
+    backgroundColor: 'rgba(20, 184, 166, 0.24)',
+    paddingVertical: 10,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: 'rgba(94, 234, 212, 0.45)',
   },
   moreSignUpBtnDark: {
-    backgroundColor: '#134E4A',
-    borderColor: '#0F766E',
+    backgroundColor: 'rgba(20, 184, 166, 0.24)',
+    borderColor: 'rgba(94, 234, 212, 0.45)',
   },
   moreSignUpText: {
-    color: '#0D9488',
-    fontSize: 12,
-    fontWeight: '700',
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '800',
   },
   profileAvatarMini: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#CCFBF1',
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: '#FDE68A',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: '#0D9488',
+    borderColor: '#FFFFFF',
   },
   profileBannerInfo: {
     flex: 1,
   },
   profileBannerName: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0F172A',
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#FFFFFF',
     marginBottom: 2,
   },
   profileBannerStats: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#D97706',
+    fontWeight: '700',
+    color: '#FDE68A',
   },
   devCard: {
     backgroundColor: '#FFFFFF',

@@ -467,17 +467,17 @@ export const FullPlayerModal = () => {
           {/* Bottom Utility Actions: Speed, Sleep Timer, Attached Book/PDF & Download Blog */}
           <View style={[styles.bottomBar, isRTL && styles.rtlRow]}>
             <TouchableOpacity
-              style={[styles.utilityChip, styles.bookUtilityChip, isDark && styles.utilityChipDark]}
+              style={[styles.utilityChip, { backgroundColor: isDark ? '#2B200B' : '#FFFBEB', borderColor: isDark ? '#92400E' : '#FDE68A' }]}
               onPress={() => setShowBookModal(true)}
             >
-              <Ionicons name="book" size={15} color="#0D9488" />
-              <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>
+              <Ionicons name="book" size={15} color="#D97706" />
+              <Text style={[styles.utilityText, { color: isDark ? '#FDE68A' : '#B45309' }]}>
                 {language === 'ar' ? 'الكتاب / PDF' : language === 'am' ? 'ኪታቡ (PDF)' : 'Book / PDF'}
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.utilityChip, isDark && styles.utilityChipDark]}
+              style={[styles.utilityChip, { backgroundColor: isDark ? '#0B2B29' : '#F0FDFA', borderColor: isDark ? '#115E59' : '#99F6E4' }]}
               onPress={() => exportLessonAudio(currentLesson)}
               disabled={exportingAudioId === currentLesson.id}
             >
@@ -494,42 +494,42 @@ export const FullPlayerModal = () => {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.utilityChip, isDark && styles.utilityChipDark]}
+              style={[styles.utilityChip, { backgroundColor: isDark ? '#171C3B' : '#EEF2FF', borderColor: isDark ? '#312E81' : '#C7D2FE' }]}
               onPress={handleSaveBlog}
               disabled={isSavingBlog}
             >
-              <Ionicons name="download-outline" size={15} color="#0D9488" />
-              <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>
+              <Ionicons name="download-outline" size={15} color="#4F46E5" />
+              <Text style={[styles.utilityText, { color: isDark ? '#A5B4FC' : '#4338CA' }]}>
                 {isSavingBlog ? '...' : language === 'ar' ? 'تنزيل النص' : language === 'am' ? 'ፅሁፉን አውርድ' : 'Download Blog'}
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.utilityChip, isDark && styles.utilityChipDark]}
+              style={[styles.utilityChip, { backgroundColor: isDark ? '#064E3B' : '#ECFDF5', borderColor: isDark ? '#059669' : '#A7F3D0' }]}
               onPress={() => setShowSpeedModal(true)}
             >
-              <Ionicons name="speedometer-outline" size={15} color="#0D9488" />
-              <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>
+              <Ionicons name="speedometer-outline" size={15} color="#059669" />
+              <Text style={[styles.utilityText, { color: isDark ? '#6EE7B7' : '#047857' }]}>
                 {speed}x
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.utilityChip, isDark && styles.utilityChipDark]}
+              style={[styles.utilityChip, { backgroundColor: isDark ? '#2E1065' : '#F5F3FF', borderColor: isDark ? '#5B21B6' : '#DDD6FE' }]}
               onPress={() => setShowSleepModal(true)}
             >
               <Ionicons
                 name={sleepTimerRemaining ? 'moon' : 'moon-outline'}
                 size={15}
-                color={sleepTimerRemaining ? '#F59E0B' : '#0D9488'}
+                color={sleepTimerRemaining ? '#F59E0B' : '#7C3AED'}
               />
-              <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>
+              <Text style={[styles.utilityText, { color: isDark ? '#DDD6FE' : '#6D28D9' }]}>
                 {sleepTimerRemaining ? `${sleepTimerRemaining}m` : t.sleepTimer}
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.utilityChip, isDark && styles.utilityChipDark]}
+              style={[styles.utilityChip, { backgroundColor: isDark ? '#0C4A6E' : '#E0F2FE', borderColor: isDark ? '#0369A1' : '#BAE6FD' }]}
               onPress={() => {
                 const tgUrl =
                   currentLesson.telegram_url ||
@@ -537,8 +537,8 @@ export const FullPlayerModal = () => {
                 Linking.openURL(tgUrl).catch(() => { });
               }}
             >
-              <Ionicons name="paper-plane-outline" size={14} color="#0D9488" />
-              <Text style={[styles.utilityText, isDark && styles.utilityTextDark]}>Telegram</Text>
+              <Ionicons name="paper-plane-outline" size={14} color="#0284C7" />
+              <Text style={[styles.utilityText, { color: isDark ? '#7DD3FC' : '#0369A1' }]}>Telegram</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -645,10 +645,10 @@ export const FullPlayerModal = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F3F7F6',
   },
   containerDark: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#08111B',
   },
   scrollContent: {
     paddingHorizontal: 18,
@@ -687,22 +687,22 @@ const styles = StyleSheet.create({
   artworkBox: {
     width: ARTWORK_SIZE,
     height: ARTWORK_SIZE,
-    borderRadius: 22,
+    borderRadius: 26,
     backgroundColor: '#F0FDFA',
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#CCFBF1',
+    borderWidth: 2.5,
+    borderColor: '#F59E0B',
     shadowColor: '#0D9488',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.14,
-    shadowRadius: 14,
-    elevation: 5,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.22,
+    shadowRadius: 16,
+    elevation: 7,
     overflow: 'hidden',
   },
   artworkBoxDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#FBBF24',
   },
   artworkCoverImage: {
     width: '100%',

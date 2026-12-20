@@ -17,6 +17,7 @@ import { BookReaderModal } from '../components/BookReaderModal';
 import { AppLogo } from '../components/AppLogo';
 import { getBookCover } from '../data/bookCovers';
 import { useResponsiveLayout } from '../utils/responsive';
+import { PALETTE, getCategoryColor, hexToRgba, getThemeTokens } from '../theme/palette';
 
 const EDUCATIONAL_INSIGHTS = [
   {
@@ -102,6 +103,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
 
   const { playLesson, currentLesson, isPlaying } = useAudioPlayer();
   const isDark = theme === 'dark';
+  const T = getThemeTokens(isDark);
   const {
     isSmallPhone,
     isTablet,
@@ -237,7 +239,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
 
   return (
     <ScrollView
-      style={[styles.container, isDark && styles.containerDark]}
+      style={[styles.container, { backgroundColor: T.bg }]}
       contentContainerStyle={[
         styles.content,
         {
@@ -252,8 +254,8 @@ export const HomeScreen = ({ onOpenProfile }) => {
         <RefreshControl
           refreshing={refreshing}
           onRefresh={onRefresh}
-          tintColor="#0D9488"
-          colors={['#0D9488']}
+          tintColor={PALETTE.teal}
+          colors={[PALETTE.teal, PALETTE.goldBright]}
         />
       }
     >
@@ -262,25 +264,33 @@ export const HomeScreen = ({ onOpenProfile }) => {
         <View
           style={[
             styles.welcomeBanner,
-            isSmallPhone && { padding: 14, borderRadius: 18 },
-            isTablet && { padding: 22 },
+            isSmallPhone && { padding: 14, borderRadius: 20 },
+            isTablet && { padding: 24 },
             isDark && styles.welcomeBannerDark,
           ]}
         >
+          {/* Decorative Islamic jewel-toned ambient orbs */}
+          <View pointerEvents="none" style={styles.heroGlowOrbTop} />
+          <View pointerEvents="none" style={styles.heroGlowOrbBottom} />
+          <View pointerEvents="none" style={styles.heroGoldStripe} />
+
           <View style={[styles.welcomeTopRow, isRTL && styles.rtlRow]}>
             <View style={[styles.welcomeTextCol, isRTL && { alignItems: 'flex-end' }]}>
-              <Text style={[styles.salamText, isSmallPhone && { fontSize: 10 }]}>
-                {language === 'ar'
-                  ? 'السلام عليكم ورحمة الله وبركاته'
-                  : language === 'am'
-                    ? 'አሰላሙ ዐለይኩም ወራሕመቱላሂ ወበረካቱሁ'
-                    : 'Assalamu Alaikum wa Rahmatullah'}
-              </Text>
+              <View style={styles.salamBadge}>
+                <Ionicons name="sparkles" size={11} color="#FDE68A" />
+                <Text style={[styles.salamText, isSmallPhone && { fontSize: 10 }]}>
+                  {language === 'ar'
+                    ? 'السلام عليكم ورحمة الله وبركاته'
+                    : language === 'am'
+                      ? 'አሰላሙ ዐለይኩም ወራሕመቱላሂ ወበረካቱሁ'
+                      : 'Assalamu Alaikum wa Rahmatullah'}
+                </Text>
+              </View>
               <Text
                 style={[
                   styles.welcomeTitle,
-                  isSmallPhone && { fontSize: 17 },
-                  isTablet && { fontSize: 22 },
+                  isSmallPhone && { fontSize: 18 },
+                  isTablet && { fontSize: 23 },
                 ]}
                 numberOfLines={2}
               >
@@ -299,18 +309,21 @@ export const HomeScreen = ({ onOpenProfile }) => {
               </Text>
             </View>
 
-            <TouchableOpacity onPress={onOpenProfile} activeOpacity={0.85}>
-              <AppLogo size={isSmallPhone ? 44 : isTablet ? 62 : 54} showText={false} />
+            <TouchableOpacity onPress={onOpenProfile} activeOpacity={0.85} style={styles.heroLogoRing}>
+              <AppLogo size={isSmallPhone ? 46 : isTablet ? 64 : 56} showText={false} />
             </TouchableOpacity>
           </View>
 
           {/* Live Indicative Curriculum Stats Grid inside Welcome Banner */}
           <View style={[styles.kpiGrid, { gap: isSmallPhone ? 6 : 8 }, isRTL && styles.rtlRow]}>
             <TouchableOpacity
-              style={[styles.kpiItem, kpiItemStyle]}
+              style={[styles.kpiItem, kpiItemStyle, { borderColor: 'rgba(45, 212, 191, 0.35)' }]}
               onPress={openLibraryCategories}
               activeOpacity={0.8}
             >
+              <View style={[styles.kpiIconDot, { backgroundColor: 'rgba(45, 212, 191, 0.22)' }]}>
+                <Ionicons name="headset" size={13} color="#5EEAD4" />
+              </View>
               <Text style={[styles.kpiNum, isSmallPhone && { fontSize: 15 }]}>{safeLessons.length}</Text>
               <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {language === 'ar' ? 'درساً' : language === 'am' ? 'ደርሶች' : 'Lessons'}
@@ -318,10 +331,13 @@ export const HomeScreen = ({ onOpenProfile }) => {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.kpiItem, kpiItemStyle]}
+              style={[styles.kpiItem, kpiItemStyle, { borderColor: 'rgba(253, 230, 138, 0.38)' }]}
               onPress={openLibrarySeries}
               activeOpacity={0.8}
             >
+              <View style={[styles.kpiIconDot, { backgroundColor: 'rgba(251, 191, 36, 0.22)' }]}>
+                <Ionicons name="library" size={13} color="#FDE68A" />
+              </View>
               <Text style={[styles.kpiNum, isSmallPhone && { fontSize: 15 }]}>{(series || []).length}</Text>
               <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {language === 'ar' ? 'سلاسل' : language === 'am' ? 'ኪታቦች' : 'Series'}
@@ -329,10 +345,13 @@ export const HomeScreen = ({ onOpenProfile }) => {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.kpiItem, kpiItemStyle]}
+              style={[styles.kpiItem, kpiItemStyle, { borderColor: 'rgba(96, 165, 250, 0.38)' }]}
               onPress={() => setActiveTab('newsFatwa')}
               activeOpacity={0.8}
             >
+              <View style={[styles.kpiIconDot, { backgroundColor: 'rgba(96, 165, 250, 0.22)' }]}>
+                <Ionicons name="help-buoy" size={13} color="#93C5FD" />
+              </View>
               <Text style={[styles.kpiNum, isSmallPhone && { fontSize: 15 }]}>{(fatwas || []).length}</Text>
               <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                 {language === 'ar' ? 'فتوى' : language === 'am' ? 'ፈታዋ' : 'Fatwas'}
@@ -340,10 +359,13 @@ export const HomeScreen = ({ onOpenProfile }) => {
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.kpiItem, kpiItemStyle]}
+              style={[styles.kpiItem, kpiItemStyle, { borderColor: 'rgba(251, 113, 133, 0.38)' }]}
               onPress={openLibraryPdfs}
               activeOpacity={0.8}
             >
+              <View style={[styles.kpiIconDot, { backgroundColor: 'rgba(251, 113, 133, 0.22)' }]}>
+                <Ionicons name="document-text" size={13} color="#FDA4AF" />
+              </View>
               <Text style={[styles.kpiNum, isSmallPhone && { fontSize: 15 }]}>{(pdfs || []).length}</Text>
               <Text style={styles.kpiLabel} numberOfLines={1}>PDF</Text>
             </TouchableOpacity>
@@ -360,7 +382,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
               }
               activeOpacity={0.85}
             >
-              <Ionicons name="play-circle" size={18} color="#064E3B" />
+              <Ionicons name="play-circle" size={19} color="#022C22" />
               <Text style={styles.welcomePrimaryBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
                 {language === 'ar'
                   ? 'ابدأ الاستماع الآن'
@@ -375,7 +397,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
               onPress={() => setActiveTab('downloads')}
               activeOpacity={0.85}
             >
-              <Ionicons name="cloud-done-outline" size={16} color="#FFFFFF" />
+              <Ionicons name="cloud-done" size={16} color="#5EEAD4" />
               <Text style={styles.welcomeSecondaryBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
                 {language === 'ar'
                   ? `أوفلاين (${downloadedIds.size})`
@@ -389,18 +411,27 @@ export const HomeScreen = ({ onOpenProfile }) => {
       )}
 
       {/* Search Input Bar (FR-APP-40 & FR-APP-41) */}
-      <View style={[styles.searchBar, isDark && styles.searchBarDark, isRTL && styles.rtlRow]}>
-        <Ionicons name="search" size={20} color={isDark ? '#94A3B8' : '#64748B'} />
+      <View
+        style={[
+          styles.searchBar,
+          { backgroundColor: T.bgElevated, borderColor: T.border },
+          T.cardShadow,
+          isRTL && styles.rtlRow,
+        ]}
+      >
+        <View style={[styles.searchIconPill, { backgroundColor: isDark ? '#134E4A' : '#CCFBF1' }]}>
+          <Ionicons name="search" size={17} color={T.primary} />
+        </View>
         <TextInput
           style={[styles.searchInput, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}
           placeholder={t.searchPlaceholder}
-          placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+          placeholderTextColor={T.textMuted}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
         {searchQuery.length > 0 && (
           <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <Ionicons name="close-circle" size={18} color="#94A3B8" />
+            <Ionicons name="close-circle" size={19} color={T.textMuted} />
           </TouchableOpacity>
         )}
       </View>
@@ -442,16 +473,16 @@ export const HomeScreen = ({ onOpenProfile }) => {
           </Text>
         </View>
         <TouchableOpacity
-          style={[styles.syncBtn, isSyncing && { opacity: 0.6 }]}
+          style={[styles.syncBtn, isDark && styles.syncBtnDark, isSyncing && { opacity: 0.6 }]}
           onPress={() => (isOffline ? refreshNetworkStatus() : syncWithTelegram(true))}
           disabled={isSyncing}
         >
           <Ionicons
             name={isOffline ? 'refresh' : isSyncing ? 'sync' : 'cloud-download-outline'}
             size={13}
-            color="#0D9488"
+            color={isDark ? '#5EEAD4' : '#0D9488'}
           />
-          <Text style={styles.syncBtnText}>
+          <Text style={[styles.syncBtnText, isDark && { color: '#5EEAD4' }]}>
             {isSyncing
               ? '...'
               : isOffline
@@ -471,56 +502,47 @@ export const HomeScreen = ({ onOpenProfile }) => {
 
       {/* Quick Student Dashboard & Goals Card */}
       <TouchableOpacity
-        style={{
-          flexDirection: isRTL ? 'row-reverse' : 'row',
-          alignItems: 'center',
-          gap: 12,
-          paddingVertical: 12,
-          paddingHorizontal: 14,
-          borderRadius: 16,
-          marginBottom: 16,
-          backgroundColor: isDark ? '#1E293B' : '#FFFFFF',
-          borderWidth: 1,
-          borderColor: isDark ? '#334155' : '#E2E8F0',
-          shadowColor: '#0F172A',
-          shadowOffset: { width: 0, height: 3 },
-          shadowOpacity: 0.06,
-          shadowRadius: 8,
-          elevation: 2,
-        }}
+        style={[
+          styles.dashboardCard,
+          {
+            flexDirection: isRTL ? 'row-reverse' : 'row',
+            backgroundColor: isDark ? '#14213D' : '#EEF2FF',
+            borderColor: isDark ? '#312E81' : '#C7D2FE',
+          },
+          T.cardShadow,
+        ]}
         onPress={() => setIsUserDashboardVisible(true)}
         activeOpacity={0.85}
       >
         <View
-          style={{
-            width: 38,
-            height: 38,
-            borderRadius: 12,
-            backgroundColor: isDark ? '#134E4A' : '#CCFBF1',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
+          style={[
+            styles.dashboardIconBox,
+            { backgroundColor: isDark ? '#312E81' : '#4F46E5' },
+          ]}
         >
-          <Ionicons name="stats-chart" size={18} color="#0D9488" />
+          <Ionicons name="stats-chart" size={18} color="#FFFFFF" />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: isDark ? '#F8FAFC' : '#0F172A', fontSize: 13.5, fontWeight: '800' }} numberOfLines={1}>
+          <Text style={{ color: T.text, fontSize: 13.5, fontWeight: '800' }} numberOfLines={1}>
             {language === 'am' ? 'ግቦች፣ እድገት & Activity Graph' : language === 'ar' ? 'لوحتي وأهدافي' : 'Student Dashboard & Goals'}
           </Text>
-          <Text style={{ color: isDark ? '#94A3B8' : '#64748B', fontSize: 11.5, marginTop: 1 }} numberOfLines={1}>
+          <Text style={{ color: isDark ? '#A5B4FC' : '#4338CA', fontSize: 11.5, marginTop: 2, fontWeight: '600' }} numberOfLines={1}>
             {language === 'am' ? 'የጥናት ሰዓት፣ ሜዳሊያዎች እና ዕለታዊ ግቦች' : 'Track daily goals, streaks & 16-week heatmap'}
           </Text>
         </View>
-        <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={18} color="#0D9488" />
+        <View style={[styles.dashboardArrowPill, { backgroundColor: isDark ? '#1E1B4B' : '#FFFFFF' }]}>
+          <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={16} color={isDark ? '#A5B4FC' : '#4F46E5'} />
+        </View>
       </TouchableOpacity>
 
       {/* Educational Daily Knowledge & Hadith Benefit Card */}
       {!searchQuery && (
-        <View style={[styles.insightCard, isDark && styles.insightCardDark]}>
+        <View style={[styles.insightCard, isDark && styles.insightCardDark, T.cardShadow]}>
+          <View style={styles.insightAccentBar} />
           <View style={[styles.insightHeaderRow, isRTL && styles.rtlRow]}>
-            <View style={styles.insightBadge}>
-              <Ionicons name="sparkles" size={13} color="#D97706" />
-              <Text style={styles.insightBadgeText}>
+            <View style={[styles.insightBadge, isDark && { backgroundColor: '#451A03' }]}>
+              <Ionicons name="sparkles" size={13} color="#F59E0B" />
+              <Text style={[styles.insightBadgeText, isDark && { color: '#FDE68A' }]}>
                 {language === 'ar'
                   ? activeInsight.badge_ar
                   : language === 'am'
@@ -530,16 +552,16 @@ export const HomeScreen = ({ onOpenProfile }) => {
             </View>
             <TouchableOpacity
               onPress={() => setInsightIndex((prev) => prev + 1)}
-              style={styles.insightNextBtn}
+              style={[styles.insightNextBtn, { backgroundColor: isDark ? '#16273A' : '#FFFFFF' }]}
             >
-              <Text style={styles.insightNextText}>
+              <Text style={[styles.insightNextText, isDark && { color: '#5EEAD4' }]}>
                 {language === 'ar' ? 'التالي' : language === 'am' ? 'ቀጣይ' : 'Next'}
               </Text>
-              <Ionicons name="chevron-forward" size={14} color="#0D9488" />
+              <Ionicons name="chevron-forward" size={14} color={isDark ? '#5EEAD4' : '#0D9488'} />
             </TouchableOpacity>
           </View>
 
-          <Text style={[styles.insightArabic, isDark && { color: '#5EEAD4' }]}>
+          <Text style={[styles.insightArabic, isDark && { color: '#FDE68A' }]}>
             {activeInsight.arabic}
           </Text>
           <Text style={[styles.insightBody, isDark && styles.textMutedDark, isRTL && { textAlign: 'right' }]}>
@@ -547,7 +569,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
           </Text>
 
           <TouchableOpacity
-            style={[styles.insightCtaBtn, isRTL && styles.rtlRow, isRTL && { alignSelf: 'flex-end' }]}
+            style={[styles.insightCtaBtn, isDark && styles.insightCtaBtnDark, isRTL && styles.rtlRow, isRTL && { alignSelf: 'flex-end' }]}
             onPress={() => navigateToCategory(activeInsight.categoryId)}
             activeOpacity={0.8}
           >
@@ -558,7 +580,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
                   ? activeInsight.cta_am
                   : activeInsight.cta_en}
             </Text>
-            <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={14} color="#0D9488" />
+            <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={14} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
       )}
@@ -574,79 +596,91 @@ export const HomeScreen = ({ onOpenProfile }) => {
                 : 'Guided Learning Tracks'}
           </Text>
           <View style={[styles.trackGrid, { gap: gridGap }]}>
-            <TouchableOpacity
-              style={[styles.trackCard, { width: gridItemWidth, padding: isSmallPhone ? 11 : 13 }, isDark && styles.trackCardDark]}
-              onPress={() => navigateToCategory('cat_aqeedah')}
-              activeOpacity={0.8}
-            >
-              <View style={[styles.trackIcon, { backgroundColor: '#CCFBF1' }]}>
-                <Ionicons name="shield-checkmark" size={20} color="#0D9488" />
-              </View>
-              <Text style={[styles.trackTitle, isDark && styles.textLight]} numberOfLines={1}>
-                {language === 'ar' ? 'العقيدة والتوحيد' : language === 'am' ? 'ዐቂዳና ተውሒድ' : 'Aqeedah & Creed'}
-              </Text>
-              <Text style={[styles.trackSub, isDark && styles.textMutedDark]} numberOfLines={1}>
-                {aqeedahCount} {t.lessonCount} • {language === 'am' ? 'መሠረታዊ' : 'Foundations'}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.trackCard, { width: gridItemWidth, padding: isSmallPhone ? 11 : 13 }, isDark && styles.trackCardDark]}
-              onPress={() => navigateToCategory('cat_manhaj')}
-              activeOpacity={0.8}
-            >
-              <View style={[styles.trackIcon, { backgroundColor: '#E0E7FF' }]}>
-                <Ionicons name="compass" size={20} color="#4F46E5" />
-              </View>
-              <Text style={[styles.trackTitle, isDark && styles.textLight]} numberOfLines={1}>
-                {language === 'ar' ? 'المنهج والردود' : language === 'am' ? 'መንሐጅና ረድዶች' : 'Manhaj & Clarity'}
-              </Text>
-              <Text style={[styles.trackSub, isDark && styles.textMutedDark]} numberOfLines={1}>
-                {manhajCount} {t.lessonCount} • {language === 'am' ? 'የሱና መንገድ' : 'Salafi Manhaj'}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.trackCard, { width: gridItemWidth, padding: isSmallPhone ? 11 : 13 }, isDark && styles.trackCardDark]}
-              onPress={() => setActiveTab('newsFatwa')}
-              activeOpacity={0.8}
-            >
-              <View style={[styles.trackIcon, { backgroundColor: '#DBEAFE' }]}>
-                <Ionicons name="volume-high" size={20} color="#2563EB" />
-              </View>
-              <Text style={[styles.trackTitle, isDark && styles.textLight]} numberOfLines={1}>
-                {language === 'ar' ? 'الفتاوى الصوتية' : language === 'am' ? 'የድምፅ ፈታዋዎች' : 'Audio Fatwa Q&A'}
-              </Text>
-              <Text style={[styles.trackSub, isDark && styles.textMutedDark]} numberOfLines={1}>
-                {(fatwas || []).length} {language === 'am' ? 'ጥያቄና መልስ' : 'Audio Q&As'}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.trackCard, { width: gridItemWidth, padding: isSmallPhone ? 11 : 13 }, isDark && styles.trackCardDark]}
-              onPress={openLibraryPdfs}
-              activeOpacity={0.8}
-            >
-              <View style={[styles.trackIcon, { backgroundColor: '#FEF3C7' }]}>
-                <Ionicons name="document-text" size={20} color="#D97706" />
-              </View>
-              <Text style={[styles.trackTitle, isDark && styles.textLight]} numberOfLines={1}>
-                {language === 'ar' ? 'كتب الـ PDF' : language === 'am' ? 'የPDF ኪታቦች' : 'Kitab PDF Library'}
-              </Text>
-              <Text style={[styles.trackSub, isDark && styles.textMutedDark]} numberOfLines={1}>
-                {(pdfs || []).length} {language === 'am' ? 'መጽሐፍት • Offline' : 'Books • Any Reader'}
-              </Text>
-            </TouchableOpacity>
+            {[
+              {
+                key: 'aqeedah',
+                color: '#0D9488',
+                bgLight: '#F0FDFA',
+                bgDark: '#0C2927',
+                borderLight: '#99F6E4',
+                icon: 'shield-checkmark',
+                title: language === 'ar' ? 'العقيدة والتوحيد' : language === 'am' ? 'ዐቂዳና ተውሒድ' : 'Aqeedah & Creed',
+                sub: `${aqeedahCount} ${t.lessonCount} • ${language === 'am' ? 'መሠረታዊ' : 'Foundations'}`,
+                onPress: () => navigateToCategory('cat_aqeedah'),
+              },
+              {
+                key: 'manhaj',
+                color: '#4F46E5',
+                bgLight: '#EEF2FF',
+                bgDark: '#171C3B',
+                borderLight: '#C7D2FE',
+                icon: 'compass',
+                title: language === 'ar' ? 'المنهج والردود' : language === 'am' ? 'መንሐጅና ረድዶች' : 'Manhaj & Clarity',
+                sub: `${manhajCount} ${t.lessonCount} • ${language === 'am' ? 'የሱና መንገድ' : 'Salafi Manhaj'}`,
+                onPress: () => navigateToCategory('cat_manhaj'),
+              },
+              {
+                key: 'fatwa',
+                color: '#2563EB',
+                bgLight: '#EFF6FF',
+                bgDark: '#11223F',
+                borderLight: '#BFDBFE',
+                icon: 'volume-high',
+                title: language === 'ar' ? 'الفتاوى الصوتية' : language === 'am' ? 'የድምፅ ፈታዋዎች' : 'Audio Fatwa Q&A',
+                sub: `${(fatwas || []).length} ${language === 'am' ? 'ጥያቄና መልስ' : 'Audio Q&As'}`,
+                onPress: () => setActiveTab('newsFatwa'),
+              },
+              {
+                key: 'pdfs',
+                color: '#D97706',
+                bgLight: '#FFFBEB',
+                bgDark: '#2A1E0A',
+                borderLight: '#FDE68A',
+                icon: 'document-text',
+                title: language === 'ar' ? 'كتب الـ PDF' : language === 'am' ? 'የPDF ኪታቦች' : 'Kitab PDF Library',
+                sub: `${(pdfs || []).length} ${language === 'am' ? 'መጽሐፍት • Offline' : 'Books • Any Reader'}`,
+                onPress: openLibraryPdfs,
+              },
+            ].map((track) => (
+              <TouchableOpacity
+                key={track.key}
+                style={[
+                  styles.trackCard,
+                  {
+                    width: gridItemWidth,
+                    padding: isSmallPhone ? 11 : 13,
+                    backgroundColor: isDark ? track.bgDark : track.bgLight,
+                    borderColor: isDark ? hexToRgba(track.color, 0.4) : track.borderLight,
+                  },
+                  T.cardShadow,
+                ]}
+                onPress={track.onPress}
+                activeOpacity={0.82}
+              >
+                <View style={styles.trackTopRow}>
+                  <View style={[styles.trackIcon, { backgroundColor: track.color }]}>
+                    <Ionicons name={track.icon} size={19} color="#FFFFFF" />
+                  </View>
+                  <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={15} color={track.color} />
+                </View>
+                <Text style={[styles.trackTitle, isDark && styles.textLight]} numberOfLines={1}>
+                  {track.title}
+                </Text>
+                <Text style={[styles.trackSub, { color: isDark ? hexToRgba(track.color, 0.95) : track.color }]} numberOfLines={1}>
+                  {track.sub}
+                </Text>
+              </TouchableOpacity>
+            ))}
           </View>
 
           {/* Featured Full Quran Tafsir Highlight Card */}
           <TouchableOpacity
-            style={[styles.tafsirFeatureCard, isDark && styles.tafsirFeatureCardDark, isRTL && styles.rtlRow]}
+            style={[styles.tafsirFeatureCard, isDark && styles.tafsirFeatureCardDark, T.cardShadow, isRTL && styles.rtlRow]}
             onPress={() => navigateToCategory('cat_tafsir')}
             activeOpacity={0.85}
           >
-            <View style={[styles.tafsirFeatureIcon, isDark && { backgroundColor: '#064E3B' }]}>
-              <Ionicons name="book" size={22} color="#059669" />
+            <View style={styles.tafsirFeatureIcon}>
+              <Ionicons name="book" size={22} color="#FFFFFF" />
             </View>
             <View style={[styles.tafsirFeatureBody, isRTL && { alignItems: 'flex-end' }]}>
               <Text style={[styles.tafsirFeatureTitle, isDark && styles.textLight]} numberOfLines={1}>
@@ -656,11 +690,13 @@ export const HomeScreen = ({ onOpenProfile }) => {
                     ? 'ሙሉ የቁርአን ተፍሲር (ፋቲሓ → አንዓም + ጁዝ ዐምማ)'
                     : 'Full Quran Tafsir (Al-Fatihah → Al-An\'am + Juz Amma)'}
               </Text>
-              <Text style={[styles.tafsirFeatureSub, isDark && styles.textMutedDark]} numberOfLines={1}>
+              <Text style={[styles.tafsirFeatureSub, isDark && { color: '#6EE7B7' }]} numberOfLines={1}>
                 {tafsirCount} {t.lessonCount} • {language === 'ar' ? 'مع صفحات المصحف PDF' : language === 'am' ? 'ከሙስሐፍ PDF ጋር • Offline Ready' : 'Includes Surah Mushaf PDFs'}
               </Text>
             </View>
-            <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={20} color="#059669" />
+            <View style={styles.tafsirChevronPill}>
+              <Ionicons name={isRTL ? 'chevron-back' : 'chevron-forward'} size={17} color="#059669" />
+            </View>
           </TouchableOpacity>
         </View>
       )}
@@ -668,13 +704,13 @@ export const HomeScreen = ({ onOpenProfile }) => {
       {/* Daily Progress & Achievement Tracker Strip */}
       {!searchQuery && onOpenProfile && (
         <TouchableOpacity
-          style={[styles.progressStrip, isDark && styles.progressStripDark]}
+          style={[styles.progressStrip, isDark && styles.progressStripDark, T.cardShadow]}
           onPress={onOpenProfile}
           activeOpacity={0.85}
         >
           <View style={[styles.progressStripRow, isRTL && styles.rtlRow]}>
-            <View style={styles.progressFlameBadge}>
-              <Text style={{ fontSize: 18 }}>{currentRank?.badge || '🔥'}</Text>
+            <View style={[styles.progressFlameBadge, isDark && { backgroundColor: '#451A03' }]}>
+              <Text style={{ fontSize: 19 }}>{currentRank?.badge || '🔥'}</Text>
             </View>
 
             <View style={[styles.progressStripInfo, isRTL && { alignItems: 'flex-end' }]}>
@@ -682,12 +718,14 @@ export const HomeScreen = ({ onOpenProfile }) => {
                 <Text style={[styles.progressStripTitle, isDark && styles.textLight]}>
                   {currentRank ? (language === 'ar' ? currentRank.name_ar : currentRank.name_am) : (language === 'ar' ? 'هدف الاستماع اليومي' : 'የዛሬ የደርስ ግብ')} • {userXP || 0} XP
                 </Text>
-                <Text style={styles.progressStreakText}>
-                  🔥 {listeningStats.streakDays} {language === 'ar' ? 'أيام' : 'ቀናት'}
-                </Text>
+                <View style={styles.streakBadgeMini}>
+                  <Text style={styles.progressStreakText}>
+                    🔥 {listeningStats.streakDays} {language === 'ar' ? 'أيام' : 'ቀናት'}
+                  </Text>
+                </View>
               </View>
 
-              <View style={styles.progressMiniTrack}>
+              <View style={[styles.progressMiniTrack, isDark && { backgroundColor: '#203247' }]}>
                 <View
                   style={[
                     styles.progressMiniFill,
@@ -723,11 +761,13 @@ export const HomeScreen = ({ onOpenProfile }) => {
             {t.continueListening}
           </Text>
 
-          <View style={[styles.continueCard, isDark && styles.continueCardDark]}>
+          <View style={[styles.continueCard, isDark && styles.continueCardDark, T.cardShadow]}>
             <View style={[styles.continueTopRow, isRTL && styles.rtlRow]}>
-              <View style={styles.continueThumb}>
-                <Ionicons name="headset" size={24} color="#0D9488" />
-              </View>
+              <Image
+                source={getBookCover(continueListeningLesson.seriesId)}
+                style={styles.continueCoverImg}
+                resizeMode="cover"
+              />
 
               <View style={[styles.continueInfo, isRTL && { alignItems: 'flex-end' }]}>
                 <Text style={[styles.continueTitle, isDark && styles.textLight]} numberOfLines={1}>
@@ -755,11 +795,11 @@ export const HomeScreen = ({ onOpenProfile }) => {
             </View>
 
             {/* Progress track */}
-            <View style={styles.progressTrack}>
+            <View style={[styles.progressTrack, isDark && { backgroundColor: '#203247' }]}>
               <View style={[styles.progressFill, { width: `${continuePercent}%` }]} />
             </View>
             <View style={[styles.continueMetaRow, isRTL && styles.rtlRow]}>
-              <Text style={[styles.metaText, isDark && styles.textMutedDark]}>
+              <Text style={[styles.metaText, { color: T.primary, fontWeight: '700' }]}>
                 {continuePercent}% completed
               </Text>
               <Text style={[styles.metaText, isDark && styles.textMutedDark]}>
@@ -783,24 +823,34 @@ export const HomeScreen = ({ onOpenProfile }) => {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={[styles.historyRow, isRTL && { flexDirection: 'row-reverse' }]}
           >
-            {recentlyPlayedLessons.map((rec) => (
-              <TouchableOpacity
-                key={rec.id}
-                style={[styles.historyPill, { width: historyCardWidth }, isDark && styles.historyPillDark]}
-                onPress={() => playLesson(rec)}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="play-circle" size={24} color="#0D9488" />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={[styles.historyTitle, isDark && styles.textLight]} numberOfLines={1}>
-                    {getTitle(rec)}
-                  </Text>
-                  <Text style={[styles.historySub, isDark && styles.textMutedDark]}>
-                    {formatDuration(rec.duration_sec)}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            ))}
+            {recentlyPlayedLessons.map((rec) => {
+              const recColor = getCategoryColor(rec.categoryId, PALETTE.teal);
+              return (
+                <TouchableOpacity
+                  key={rec.id}
+                  style={[
+                    styles.historyPill,
+                    { width: historyCardWidth, borderColor: isDark ? hexToRgba(recColor, 0.35) : hexToRgba(recColor, 0.25) },
+                    isDark && styles.historyPillDark,
+                    T.cardShadow,
+                  ]}
+                  onPress={() => playLesson(rec)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.historyIconBox, { backgroundColor: hexToRgba(recColor, 0.16) }]}>
+                    <Ionicons name="play" size={16} color={recColor} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[styles.historyTitle, isDark && styles.textLight]} numberOfLines={1}>
+                      {getTitle(rec)}
+                    </Text>
+                    <Text style={[styles.historySub, isDark && styles.textMutedDark]}>
+                      {formatDuration(rec.duration_sec)}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
           </ScrollView>
         </View>
       )}
@@ -816,7 +866,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
               {filteredSeries.slice(0, 6).map((s) => (
                 <TouchableOpacity
                   key={s.id}
-                  style={[styles.seriesCard, isDark && styles.seriesCardDark, isRTL && styles.rtlRow]}
+                  style={[styles.seriesCard, isDark && styles.seriesCardDark, T.cardShadow, isRTL && styles.rtlRow]}
                   onPress={() => navigateToSeries(s.id)}
                   activeOpacity={0.8}
                 >
@@ -827,8 +877,8 @@ export const HomeScreen = ({ onOpenProfile }) => {
                   />
                   <View style={[styles.seriesInfo, isRTL && { alignItems: 'flex-end' }]}>
                     <Text style={[styles.seriesTitle, isDark && styles.textLight]} numberOfLines={1}>{getTitle(s)}</Text>
-                    <Text style={[styles.seriesAuthor, isDark && styles.textMutedDark]} numberOfLines={1}>{s.author}</Text>
-                    <Text style={styles.seriesPartsText}>{s.total_parts} {t.lessonCount}</Text>
+                    <Text style={[styles.seriesAuthor, isDark && { color: '#5EEAD4' }]} numberOfLines={1}>{s.author}</Text>
+                    <Text style={[styles.seriesPartsText, isDark && styles.textMutedDark]}>{s.total_parts} {t.lessonCount}</Text>
                   </View>
                 </TouchableOpacity>
               ))}
@@ -843,7 +893,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
               {filteredFatwas.slice(0, 5).map((fw) => (
                 <TouchableOpacity
                   key={fw.id}
-                  style={[styles.lessonCard, isDark && styles.lessonCardDark, isRTL && styles.rtlRow]}
+                  style={[styles.lessonCard, isDark && styles.lessonCardDark, T.cardShadow, isRTL && styles.rtlRow]}
                   onPress={() => {
                     if (fw.answer_audio_url) {
                       playLesson({
@@ -865,7 +915,9 @@ export const HomeScreen = ({ onOpenProfile }) => {
                     }
                   }}
                 >
-                  <Ionicons name={fw.answer_audio_url ? 'volume-high' : 'help-circle-outline'} size={24} color="#2563EB" />
+                  <View style={[styles.lessonPlayBadge, { backgroundColor: hexToRgba('#2563EB', 0.14) }]}>
+                    <Ionicons name={fw.answer_audio_url ? 'volume-high' : 'help-circle-outline'} size={22} color="#2563EB" />
+                  </View>
                   <View style={[styles.lessonDetails, isRTL && { alignItems: 'flex-end' }]}>
                     <Text style={[styles.lessonTitle, isDark && styles.textLight]} numberOfLines={2}>{fw.question_am}</Text>
                     <Text style={[styles.metaSmall, isDark && styles.textMutedDark]}>{fw.categoryName}</Text>
@@ -883,10 +935,12 @@ export const HomeScreen = ({ onOpenProfile }) => {
               {filteredPdfs.slice(0, 5).map((pdf) => (
                 <TouchableOpacity
                   key={pdf.id}
-                  style={[styles.lessonCard, isDark && styles.lessonCardDark, isRTL && styles.rtlRow]}
+                  style={[styles.lessonCard, isDark && styles.lessonCardDark, T.cardShadow, isRTL && styles.rtlRow]}
                   onPress={openLibraryPdfs}
                 >
-                  <Ionicons name="document-text" size={24} color="#DC2626" />
+                  <View style={[styles.lessonPlayBadge, { backgroundColor: hexToRgba('#DC2626', 0.14) }]}>
+                    <Ionicons name="document-text" size={22} color="#DC2626" />
+                  </View>
                   <View style={[styles.lessonDetails, isRTL && { alignItems: 'flex-end' }]}>
                     <Text style={[styles.lessonTitle, isDark && styles.textLight]} numberOfLines={1}>{getTitle(pdf)}</Text>
                     <Text style={[styles.metaSmall, isDark && styles.textMutedDark]}>PDF • {pdf.size_mb} MB</Text>
@@ -902,8 +956,8 @@ export const HomeScreen = ({ onOpenProfile }) => {
       {!searchQuery && (
         <View style={styles.section}>
           <View style={[styles.sectionHeaderRow, isRTL && styles.rtlRow]}>
-            <Text style={[styles.sectionTitle, isDark && styles.textLight]}>{t.categories}</Text>
-            <TouchableOpacity onPress={openLibraryCategories}>
+            <Text style={[styles.sectionTitle, { marginBottom: 0 }, isDark && styles.textLight]}>{t.categories}</Text>
+            <TouchableOpacity style={styles.seeAllPill} onPress={openLibraryCategories}>
               <Text style={styles.seeAllText}>{t.all} →</Text>
             </TouchableOpacity>
           </View>
@@ -913,24 +967,34 @@ export const HomeScreen = ({ onOpenProfile }) => {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={[styles.categoryRow, isRTL && { flexDirection: 'row-reverse' }]}
           >
-            {categories.map((cat) => (
-              <TouchableOpacity
-                key={cat.id}
-                style={[styles.categoryPill, { width: categoryCardWidth }, isDark && styles.categoryPillDark]}
-                onPress={() => navigateToCategory(cat.id)}
-                activeOpacity={0.8}
-              >
-                <View style={[styles.categoryIconCircle, { backgroundColor: `${cat.color}20` }]}>
-                  <Ionicons name={cat.icon || 'book'} size={18} color={cat.color} />
-                </View>
-                <Text style={[styles.categoryName, isDark && styles.textLight]} numberOfLines={1}>
-                  {getTitle(cat)}
-                </Text>
-                <Text style={[styles.categoryCount, isDark && styles.textMutedDark]} numberOfLines={1}>
-                  {cat.itemCount} {t.lessonCount}
-                </Text>
-              </TouchableOpacity>
-            ))}
+            {categories.map((cat) => {
+              const catCol = cat.color || getCategoryColor(cat.id);
+              return (
+                <TouchableOpacity
+                  key={cat.id}
+                  style={[
+                    styles.categoryPill,
+                    {
+                      width: categoryCardWidth,
+                      backgroundColor: isDark ? hexToRgba(catCol, 0.13) : hexToRgba(catCol, 0.07),
+                      borderColor: isDark ? hexToRgba(catCol, 0.35) : hexToRgba(catCol, 0.28),
+                    },
+                  ]}
+                  onPress={() => navigateToCategory(cat.id)}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.categoryIconCircle, { backgroundColor: catCol }]}>
+                    <Ionicons name={cat.icon || 'book'} size={18} color="#FFFFFF" />
+                  </View>
+                  <Text style={[styles.categoryName, isDark && styles.textLight]} numberOfLines={1}>
+                    {getTitle(cat)}
+                  </Text>
+                  <Text style={[styles.categoryCount, { color: catCol, fontWeight: '700' }]} numberOfLines={1}>
+                    {cat.itemCount} {t.lessonCount}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </ScrollView>
         </View>
       )}
@@ -947,25 +1011,36 @@ export const HomeScreen = ({ onOpenProfile }) => {
           const isCurrent = currentLesson?.id === item.id;
           const isDownloaded = downloadedIds.has(item.id);
           const dlProgress = downloadProgress[item.id];
+          const catColor = getCategoryColor(item.categoryId, PALETTE.teal);
 
           return (
             <TouchableOpacity
               key={item.id}
               style={[
                 styles.lessonCard,
+                { borderLeftWidth: isRTL ? 1 : 4, borderRightWidth: isRTL ? 4 : 1 },
+                { borderLeftColor: isRTL ? T.border : catColor, borderRightColor: isRTL ? catColor : T.border },
                 isSmallPhone && { padding: 10, gap: 8 },
                 isDark && styles.lessonCardDark,
                 isCurrent && (isDark ? styles.lessonCardCurrentDark : styles.lessonCardCurrent),
+                T.cardShadow,
                 isRTL && styles.rtlRow,
               ]}
               onPress={() => playLesson(item)}
-              activeOpacity={0.8}
+              activeOpacity={0.82}
             >
-              <View style={styles.playIconContainer}>
+              <View
+                style={[
+                  styles.lessonPlayBadge,
+                  {
+                    backgroundColor: isCurrent ? catColor : hexToRgba(catColor, isDark ? 0.22 : 0.13),
+                  },
+                ]}
+              >
                 <Ionicons
-                  name={isCurrent && isPlaying ? 'pause-circle' : 'play-circle'}
-                  size={isSmallPhone ? 32 : 36}
-                  color={isCurrent ? '#0D9488' : '#0F766E'}
+                  name={isCurrent && isPlaying ? 'pause' : 'play'}
+                  size={isSmallPhone ? 17 : 19}
+                  color={isCurrent ? '#FFFFFF' : catColor}
                 />
               </View>
 
@@ -974,7 +1049,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
                   style={[
                     styles.lessonTitle,
                     isDark && styles.textLight,
-                    isCurrent && { color: '#0D9488' },
+                    isCurrent && { color: catColor },
                   ]}
                   numberOfLines={1}
                 >
@@ -1000,7 +1075,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
                         setReadingLesson(item);
                       }}
                     >
-                      <Ionicons name={item.book_pdf_url ? 'document-text-outline' : 'book-outline'} size={11} color="#0D9488" />
+                      <Ionicons name={item.book_pdf_url ? 'document-text-outline' : 'book-outline'} size={11} color="#B45309" />
                       <Text style={styles.bookBadgeText}>
                         {item.book_pdf_url
                           ? language === 'ar'
@@ -1022,9 +1097,15 @@ export const HomeScreen = ({ onOpenProfile }) => {
                         e.stopPropagation();
                         navigateToCategory(item.categoryId);
                       }}
-                      style={styles.catMetaBadge}
+                      style={[
+                        styles.catMetaBadge,
+                        {
+                          backgroundColor: hexToRgba(catColor, isDark ? 0.22 : 0.12),
+                          borderColor: hexToRgba(catColor, 0.35),
+                        },
+                      ]}
                     >
-                      <Text style={styles.catMetaBadgeText}>
+                      <Text style={[styles.catMetaBadgeText, { color: isDark ? '#F8FAFC' : catColor }]}>
                         {getTitle(categories.find((c) => c.id === item.categoryId)) || 'Category'}
                       </Text>
                     </TouchableOpacity>
@@ -1051,7 +1132,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
                   <Ionicons
                     name={isDownloaded ? 'checkmark-circle' : 'arrow-down-circle-outline'}
                     size={22}
-                    color={isDownloaded ? '#0D9488' : isDark ? '#64748B' : '#94A3B8'}
+                    color={isDownloaded ? '#059669' : T.textMuted}
                   />
                 )}
               </TouchableOpacity>
@@ -1063,7 +1144,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
                 <Ionicons
                   name={favoriteIds.has(item.id) ? 'heart' : 'heart-outline'}
                   size={20}
-                  color={favoriteIds.has(item.id) ? '#EF4444' : isDark ? '#64748B' : '#94A3B8'}
+                  color={favoriteIds.has(item.id) ? '#E11D48' : T.textMuted}
                 />
               </TouchableOpacity>
             </TouchableOpacity>
@@ -1083,7 +1164,7 @@ export const HomeScreen = ({ onOpenProfile }) => {
                   ? `ሁሉንም ${filteredLessons.length} ደርሶች በቤተ-መጽሐፍት ይመልከቱ`
                   : `View all ${filteredLessons.length} lessons in Library`}
             </Text>
-            <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={16} color="#0D9488" />
+            <Ionicons name={isRTL ? 'arrow-back' : 'arrow-forward'} size={16} color="#FFFFFF" />
           </TouchableOpacity>
         )}
       </View>
@@ -1093,23 +1174,24 @@ export const HomeScreen = ({ onOpenProfile }) => {
         <View style={styles.section}>
           <View style={[styles.sectionHeaderRow, isRTL && styles.rtlRow]}>
             <Text
-              style={[styles.sectionTitle, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}
+              style={[styles.sectionTitle, { marginBottom: 0 }, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}
             >
               {t.featuredSeries}
             </Text>
-            <TouchableOpacity onPress={openLibrarySeries}>
+            <TouchableOpacity style={styles.seeAllPill} onPress={openLibrarySeries}>
               <Text style={styles.seeAllText}>{t.all} →</Text>
             </TouchableOpacity>
           </View>
 
           {featuredSeriesList.map((s) => {
             const prog = getSeriesProgress ? getSeriesProgress(s.id) : { completed: 0, total: s.total_parts || 0, percent: 0 };
+            const sColor = getCategoryColor(s.categoryId, PALETTE.teal);
             return (
               <TouchableOpacity
                 key={s.id}
-                style={[styles.seriesCard, isDark && styles.seriesCardDark, isRTL && styles.rtlRow]}
+                style={[styles.seriesCard, isDark && styles.seriesCardDark, T.cardShadow, isRTL && styles.rtlRow]}
                 onPress={() => navigateToSeries(s.id)}
-                activeOpacity={0.8}
+                activeOpacity={0.82}
               >
                 <Image
                   source={getBookCover(s.id)}
@@ -1120,15 +1202,15 @@ export const HomeScreen = ({ onOpenProfile }) => {
                   <Text style={[styles.seriesTitle, isDark && styles.textLight]} numberOfLines={1}>
                     {getTitle(s)}
                   </Text>
-                  <Text style={[styles.seriesAuthor, isDark && styles.textMutedDark]} numberOfLines={1}>
+                  <Text style={[styles.seriesAuthor, { color: isDark ? '#5EEAD4' : sColor }]} numberOfLines={1}>
                     {s.author}
                   </Text>
                   <Text style={[styles.seriesDesc, isDark && styles.textMutedDark]} numberOfLines={2}>
                     {getDesc(s)}
                   </Text>
                   <View style={styles.seriesBadgeRow}>
-                    <View style={styles.seriesPartsPill}>
-                      <Text style={styles.seriesPartsText}>
+                    <View style={[styles.seriesPartsPill, { backgroundColor: hexToRgba(sColor, isDark ? 0.22 : 0.12) }]}>
+                      <Text style={[styles.seriesPartsText, { color: isDark ? '#F8FAFC' : sColor }]}>
                         {prog.completed} / {s.total_parts || prog.total} {t.lessonCount} ({prog.percent}%)
                       </Text>
                     </View>
@@ -1139,8 +1221,8 @@ export const HomeScreen = ({ onOpenProfile }) => {
                       </View>
                     )}
                   </View>
-                  <View style={styles.seriesProgressMiniTrack}>
-                    <View style={[styles.seriesProgressMiniFill, { width: `${prog.percent}%` }]} />
+                  <View style={[styles.seriesProgressMiniTrack, isDark && { backgroundColor: '#203247' }]}>
+                    <View style={[styles.seriesProgressMiniFill, { width: `${prog.percent}%`, backgroundColor: sColor }]} />
                   </View>
                 </View>
               </TouchableOpacity>
@@ -1162,10 +1244,10 @@ export const HomeScreen = ({ onOpenProfile }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F3F7F6',
   },
   containerDark: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#08111B',
   },
   content: {
     padding: 16,
@@ -1178,22 +1260,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    height: 48,
+    borderRadius: 18,
+    paddingHorizontal: 10,
+    height: 50,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginBottom: 14,
+    borderColor: '#DCE7E4',
+    marginBottom: 12,
     gap: 10,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
   },
-  searchBarDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+  searchIconPill: {
+    width: 32,
+    height: 32,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   searchInput: {
     flex: 1,
@@ -1206,70 +1286,28 @@ const styles = StyleSheet.create({
   textMutedDark: {
     color: '#94A3B8',
   },
-  heroCard: {
-    backgroundColor: '#F0FDFA',
-    borderWidth: 1,
-    borderColor: '#CCFBF1',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 20,
-  },
-  heroCardDark: {
-    backgroundColor: '#042F2E',
-    borderColor: '#115E59',
-  },
-  heroRow: {
-    flexDirection: 'row',
+  dashboardCard: {
     alignItems: 'center',
     gap: 12,
-    marginBottom: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    marginBottom: 16,
+    borderWidth: 1.2,
   },
-  heroAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#CCFBF1',
+  dashboardIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroTexts: {
-    flex: 1,
-  },
-  heroScholarName: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0F172A',
-    marginBottom: 2,
-  },
-  heroSubText: {
-    fontSize: 12,
-    color: '#0D9488',
-    fontWeight: '600',
-  },
-  quickChipsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingTop: 4,
-  },
-  quickChip: {
-    flexDirection: 'row',
+  dashboardArrowPill: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 20,
-  },
-  quickChipDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
-  },
-  quickChipText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#334155',
+    justifyContent: 'center',
   },
   section: {
     marginBottom: 22,
@@ -1282,30 +1320,34 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '900',
     color: '#0F172A',
     marginBottom: 12,
+    letterSpacing: -0.2,
+  },
+  seeAllPill: {
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
   },
   seeAllText: {
-    fontSize: 13,
-    color: '#0D9488',
-    fontWeight: '700',
+    fontSize: 12,
+    color: '#047857',
+    fontWeight: '800',
   },
   continueCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
+    borderRadius: 20,
     padding: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
+    borderWidth: 1.2,
+    borderColor: '#99F6E4',
   },
   continueCardDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#115E59',
   },
   continueTopRow: {
     flexDirection: 'row',
@@ -1313,20 +1355,19 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 12,
   },
-  continueThumb: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#F0FDFA',
-    justifyContent: 'center',
-    alignItems: 'center',
+  continueCoverImg: {
+    width: 48,
+    height: 48,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    borderColor: '#F59E0B',
   },
   continueInfo: {
     flex: 1,
   },
   continueTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#0F172A',
     marginBottom: 2,
   },
@@ -1335,24 +1376,30 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   continuePlayBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: '#0D9488',
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: '#0D9488',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    elevation: 4,
   },
   progressTrack: {
     width: '100%',
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#F1F5F9',
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#E2E8F0',
     overflow: 'hidden',
     marginBottom: 6,
   },
   progressFill: {
     height: '100%',
     backgroundColor: '#0D9488',
+    borderRadius: 4,
   },
   continueMetaRow: {
     flexDirection: 'row',
@@ -1371,15 +1418,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     width: 200,
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#DCE7E4',
     gap: 10,
   },
   historyPillDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+  },
+  historyIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   historyTitle: {
     fontSize: 13,
@@ -1392,38 +1445,31 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   categoryRow: {
-    gap: 12,
+    gap: 10,
     paddingVertical: 4,
   },
   categoryPill: {
     width: 130,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 12,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  categoryPillDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    borderWidth: 1.2,
   },
   categoryIconCircle: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 9,
   },
   categoryName: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#0F172A',
     marginBottom: 2,
   },
   categoryCount: {
     fontSize: 11,
-    color: '#64748B',
   },
   lessonCard: {
     flexDirection: 'row',
@@ -1433,17 +1479,12 @@ const styles = StyleSheet.create({
     padding: 13,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#DCE7E4',
     gap: 12,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
   },
   lessonCardDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#203247',
   },
   lessonCardCurrent: {
     borderColor: '#0D9488',
@@ -1451,9 +1492,12 @@ const styles = StyleSheet.create({
   },
   lessonCardCurrentDark: {
     borderColor: '#14B8A6',
-    backgroundColor: '#0F2926',
+    backgroundColor: '#0C2927',
   },
-  playIconContainer: {
+  lessonPlayBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1463,28 +1507,28 @@ const styles = StyleSheet.create({
   },
   lessonTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#0F172A',
     marginBottom: 2,
   },
   lessonSpeaker: {
     fontSize: 12,
     color: '#64748B',
-    marginBottom: 4,
+    marginBottom: 5,
   },
   lessonMeta: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     rowGap: 4,
-    columnGap: 8,
+    columnGap: 7,
   },
   metaSmall: {
     fontSize: 11,
     color: '#64748B',
   },
   actionBtn: {
-    padding: 6,
+    padding: 5,
   },
   dlProgressCircle: {
     width: 28,
@@ -1502,26 +1546,28 @@ const styles = StyleSheet.create({
     color: '#0D9488',
   },
   favBtn: {
-    padding: 6,
+    padding: 5,
   },
   seriesCard: {
     flexDirection: 'row',
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 12,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#DCE7E4',
     gap: 12,
   },
   seriesCardDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#203247',
   },
   seriesCover: {
     width: 80,
     height: 80,
-    borderRadius: 12,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
   seriesInfo: {
     flex: 1,
@@ -1530,14 +1576,14 @@ const styles = StyleSheet.create({
   },
   seriesTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#0F172A',
     marginBottom: 2,
   },
   seriesAuthor: {
     fontSize: 12,
     color: '#0D9488',
-    fontWeight: '600',
+    fontWeight: '700',
     marginBottom: 4,
   },
   seriesDesc: {
@@ -1554,83 +1600,77 @@ const styles = StyleSheet.create({
   },
   seriesPartsPill: {
     backgroundColor: '#F1F5F9',
-    paddingVertical: 2,
+    paddingVertical: 3,
     paddingHorizontal: 8,
-    borderRadius: 6,
+    borderRadius: 8,
   },
   seriesPartsText: {
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#475569',
   },
   bookBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FFFBEB',
     paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderRadius: 6,
-    borderWidth: 0.5,
-    borderColor: '#99F6E4',
+    paddingHorizontal: 7,
+    borderRadius: 7,
+    borderWidth: 0.8,
+    borderColor: '#FDE68A',
     gap: 3,
   },
   bookBadgeText: {
     fontSize: 10,
-    fontWeight: '700',
-    color: '#0D9488',
+    fontWeight: '800',
+    color: '#B45309',
   },
   catMetaBadge: {
-    backgroundColor: '#ECFDF5',
     paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderRadius: 6,
-    borderWidth: 0.5,
-    borderColor: '#A7F3D0',
+    paddingHorizontal: 7,
+    borderRadius: 7,
+    borderWidth: 0.8,
   },
   catMetaBadgeText: {
     fontSize: 10,
-    fontWeight: '700',
-    color: '#047857',
+    fontWeight: '800',
   },
   viewAllLessonsBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#F0FDFA',
-    borderWidth: 1,
-    borderColor: '#99F6E4',
-    paddingVertical: 13,
+    backgroundColor: '#0D9488',
+    paddingVertical: 14,
     paddingHorizontal: 16,
-    borderRadius: 14,
+    borderRadius: 16,
     marginTop: 6,
     marginBottom: 6,
+    shadowColor: '#0D9488',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
   },
   viewAllLessonsBtnDark: {
-    backgroundColor: '#042F2E',
-    borderColor: '#115E59',
+    backgroundColor: '#0F766E',
   },
   viewAllLessonsText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0D9488',
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   progressStrip: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 14,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
+    borderColor: '#FDE68A',
   },
   progressStripDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#78350F',
   },
   progressStripRow: {
     flexDirection: 'row',
@@ -1638,9 +1678,9 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   progressFlameBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 15,
     backgroundColor: '#FEF3C7',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1663,22 +1703,28 @@ const styles = StyleSheet.create({
     color: '#0F172A',
     flexShrink: 1,
   },
+  streakBadgeMini: {
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
   progressStreakText: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#D97706',
+    color: '#B45309',
   },
   progressMiniTrack: {
-    height: 5,
+    height: 6,
     backgroundColor: '#E2E8F0',
-    borderRadius: 3,
+    borderRadius: 4,
     overflow: 'hidden',
     marginBottom: 6,
   },
   progressMiniFill: {
     height: '100%',
-    backgroundColor: '#0D9488',
-    borderRadius: 3,
+    backgroundColor: '#F59E0B',
+    borderRadius: 4,
   },
   progressFooterRow: {
     flexDirection: 'row',
@@ -1694,7 +1740,7 @@ const styles = StyleSheet.create({
   },
   viewProfilePill: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#0D9488',
   },
   completedLessonBadge: {
@@ -1703,14 +1749,14 @@ const styles = StyleSheet.create({
     gap: 3,
     backgroundColor: '#ECFDF5',
     paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderRadius: 6,
-    borderWidth: 0.5,
+    paddingHorizontal: 7,
+    borderRadius: 7,
+    borderWidth: 0.8,
     borderColor: '#A7F3D0',
   },
   completedLessonBadgeText: {
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#047857',
   },
   syncBar: {
@@ -1719,28 +1765,28 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#ECFDF5',
     borderWidth: 1,
-    borderColor: '#CCFBF1',
-    borderRadius: 10,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
+    borderColor: '#A7F3D0',
+    borderRadius: 13,
+    paddingVertical: 8,
+    paddingHorizontal: 11,
     marginBottom: 12,
   },
   syncBarDark: {
-    backgroundColor: '#0F2926',
+    backgroundColor: '#0B2B29',
     borderColor: '#115E59',
   },
   syncLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
     flex: 1,
     minWidth: 160,
   },
   liveDot: {
-    width: 7,
-    height: 7,
+    width: 8,
+    height: 8,
     borderRadius: 4,
     backgroundColor: '#10B981',
   },
@@ -1748,9 +1794,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#F59E0B',
   },
   syncText: {
-    fontSize: 11,
-    color: '#0F766E',
-    fontWeight: '600',
+    fontSize: 11.5,
+    color: '#065F46',
+    fontWeight: '700',
     flex: 1,
   },
   syncTextDark: {
@@ -1762,15 +1808,19 @@ const styles = StyleSheet.create({
     gap: 4,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#0D9488',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 6,
+    borderColor: '#10B981',
+    paddingVertical: 5,
+    paddingHorizontal: 9,
+    borderRadius: 9,
+  },
+  syncBtnDark: {
+    backgroundColor: '#101D2C',
+    borderColor: '#14B8A6',
   },
   syncBtnText: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#0D9488',
+    fontWeight: '800',
+    color: '#047857',
   },
   syncBarOffline: {
     backgroundColor: '#FFFBEB',
@@ -1781,21 +1831,52 @@ const styles = StyleSheet.create({
     borderColor: '#78350F',
   },
   welcomeBanner: {
-    backgroundColor: '#022C22',
-    borderRadius: 24,
+    backgroundColor: '#033429',
+    borderRadius: 26,
     padding: 18,
     marginBottom: 16,
     borderWidth: 1.5,
     borderColor: '#14B8A6',
+    overflow: 'hidden',
+    position: 'relative',
     shadowColor: '#022C22',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.28,
-    shadowRadius: 16,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.32,
+    shadowRadius: 18,
+    elevation: 9,
   },
   welcomeBannerDark: {
-    backgroundColor: '#042F2E',
-    borderColor: '#14B8A6',
+    backgroundColor: '#042B24',
+    borderColor: '#2DD4BF',
+  },
+  heroGlowOrbTop: {
+    position: 'absolute',
+    top: -45,
+    right: -35,
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: 'rgba(20, 184, 166, 0.22)',
+  },
+  heroGlowOrbBottom: {
+    position: 'absolute',
+    bottom: -55,
+    left: -30,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    backgroundColor: 'rgba(245, 158, 11, 0.14)',
+  },
+  heroGoldStripe: {
+    position: 'absolute',
+    top: 0,
+    left: 24,
+    right: 24,
+    height: 3,
+    borderBottomLeftRadius: 3,
+    borderBottomRightRadius: 3,
+    backgroundColor: '#FDE68A',
+    opacity: 0.85,
   },
   welcomeTopRow: {
     flexDirection: 'row',
@@ -1808,22 +1889,41 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  salamBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    backgroundColor: 'rgba(253, 230, 138, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(253, 230, 138, 0.3)',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 12,
+    marginBottom: 6,
+  },
   salamText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 10.5,
+    fontWeight: '800',
     color: '#FDE68A',
-    marginBottom: 4,
   },
   welcomeTitle: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: '900',
     color: '#FFFFFF',
     marginBottom: 4,
   },
   welcomeSubtitle: {
     fontSize: 12,
-    color: '#A7F3D0',
+    color: '#CCFBF1',
     lineHeight: 17,
+  },
+  heroLogoRing: {
+    padding: 3,
+    borderRadius: 20,
+    backgroundColor: 'rgba(253, 230, 138, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(253, 230, 138, 0.45)',
   },
   kpiGrid: {
     flexDirection: 'row',
@@ -1833,13 +1933,20 @@ const styles = StyleSheet.create({
   },
   kpiItem: {
     flex: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderRadius: 12,
-    paddingVertical: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+    borderRadius: 15,
+    paddingVertical: 9,
     paddingHorizontal: 6,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  kpiIconDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
   },
   kpiNum: {
     fontSize: 16,
@@ -1849,7 +1956,7 @@ const styles = StyleSheet.create({
   kpiLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#CCFBF1',
+    color: '#E2E8F0',
     marginTop: 1,
   },
   welcomeCtaRow: {
@@ -1865,14 +1972,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     backgroundColor: '#FDE68A',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: 14,
   },
   welcomePrimaryBtnText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#064E3B',
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: '#022C22',
   },
   welcomeSecondaryBtn: {
     flex: 1,
@@ -1881,29 +1988,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    paddingVertical: 10,
+    backgroundColor: 'rgba(20, 184, 166, 0.22)',
+    paddingVertical: 11,
     paddingHorizontal: 10,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.28)',
+    borderColor: 'rgba(94, 234, 212, 0.45)',
   },
   welcomeSecondaryBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 12.5,
+    fontWeight: '800',
     color: '#FFFFFF',
   },
   insightCard: {
     backgroundColor: '#FFFBEB',
-    borderRadius: 18,
-    padding: 15,
+    borderRadius: 20,
+    padding: 16,
+    paddingLeft: 18,
     marginBottom: 18,
-    borderWidth: 1,
+    borderWidth: 1.2,
     borderColor: '#FDE68A',
+    overflow: 'hidden',
+    position: 'relative',
   },
   insightCardDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#475569',
+    backgroundColor: '#1E1A11',
+    borderColor: '#78350F',
+  },
+  insightAccentBar: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 5,
+    backgroundColor: '#F59E0B',
   },
   insightHeaderRow: {
     flexDirection: 'row',
@@ -1911,16 +2029,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 8,
+    marginBottom: 10,
   },
   insightBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     backgroundColor: '#FEF3C7',
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 10,
+    borderRadius: 11,
   },
   insightBadgeText: {
     fontSize: 11,
@@ -1931,44 +2049,48 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
-    paddingVertical: 2,
-    paddingHorizontal: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#CCFBF1',
   },
   insightNextText: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#0D9488',
   },
   insightArabic: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: 16.5,
+    fontWeight: '800',
     color: '#0F766E',
     textAlign: 'center',
-    lineHeight: 24,
-    marginBottom: 6,
+    lineHeight: 26,
+    marginBottom: 8,
   },
   insightBody: {
-    fontSize: 12,
+    fontSize: 12.5,
     color: '#475569',
-    lineHeight: 18,
-    marginBottom: 10,
+    lineHeight: 19,
+    marginBottom: 12,
   },
   insightCtaBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    gap: 5,
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#CCFBF1',
+    gap: 6,
+    backgroundColor: '#0D9488',
+    paddingVertical: 7,
+    paddingHorizontal: 13,
+    borderRadius: 11,
+  },
+  insightCtaBtnDark: {
+    backgroundColor: '#0F766E',
   },
   insightCtaText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#0D9488',
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   trackGrid: {
     flexDirection: 'row',
@@ -1977,15 +2099,15 @@ const styles = StyleSheet.create({
   },
   trackCard: {
     minWidth: 0,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 13,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderWidth: 1.2,
   },
-  trackCardDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+  trackTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 9,
   },
   trackIcon: {
     width: 38,
@@ -1993,27 +2115,25 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
   },
   trackTitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '800',
     color: '#0F172A',
     marginBottom: 2,
   },
   trackSub: {
     fontSize: 11,
-    color: '#64748B',
-    fontWeight: '600',
+    fontWeight: '700',
   },
   seriesPdfPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
     backgroundColor: '#FEF3C7',
-    paddingVertical: 2,
+    paddingVertical: 3,
     paddingHorizontal: 7,
-    borderRadius: 6,
+    borderRadius: 8,
   },
   seriesPdfPillText: {
     fontSize: 10,
@@ -2022,37 +2142,37 @@ const styles = StyleSheet.create({
   },
   seriesProgressMiniTrack: {
     width: '100%',
-    height: 4,
+    height: 5,
     backgroundColor: '#E2E8F0',
-    borderRadius: 2,
-    marginTop: 6,
+    borderRadius: 3,
+    marginTop: 7,
     overflow: 'hidden',
   },
   seriesProgressMiniFill: {
     height: '100%',
     backgroundColor: '#0D9488',
-    borderRadius: 2,
+    borderRadius: 3,
   },
   tafsirFeatureCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#ECFDF5',
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 14,
-    marginTop: 10,
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
+    marginTop: 12,
+    borderWidth: 1.3,
+    borderColor: '#6EE7B7',
     gap: 12,
   },
   tafsirFeatureCardDark: {
-    backgroundColor: '#0F2922',
-    borderColor: '#065F46',
+    backgroundColor: '#0B2B23',
+    borderColor: '#059669',
   },
   tafsirFeatureIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: '#D1FAE5',
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#059669',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2060,7 +2180,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   tafsirFeatureTitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '800',
     color: '#064E3B',
     marginBottom: 2,
@@ -2068,6 +2188,14 @@ const styles = StyleSheet.create({
   tafsirFeatureSub: {
     fontSize: 11,
     color: '#047857',
-    fontWeight: '600',
+    fontWeight: '700',
+  },
+  tafsirChevronPill: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

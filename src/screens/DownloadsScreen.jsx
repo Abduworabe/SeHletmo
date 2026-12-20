@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'rea
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
+import { PALETTE, getCategoryColor, hexToRgba, getThemeTokens } from '../theme/palette';
 
 export const DownloadsScreen = () => {
   const {
@@ -33,6 +34,7 @@ export const DownloadsScreen = () => {
 
   const { playLesson, currentLesson, isPlaying } = useAudioPlayer();
   const isDark = theme === 'dark';
+  const T = getThemeTokens(isDark);
 
   const [selectedCatFilter, setSelectedCatFilter] = useState(null);
   const [offlineTab, setOfflineTab] = useState('audio'); // 'audio' | 'pdfs'
@@ -108,24 +110,25 @@ export const DownloadsScreen = () => {
 
   return (
     <ScrollView
-      style={[styles.container, isDark && styles.containerDark]}
+      style={[styles.container, { backgroundColor: T.bg }]}
       contentContainerStyle={styles.content}
     >
-      {/* Storage Header Card (FR-APP-33) */}
-      <View style={[styles.storageCard, isDark && styles.storageCardDark]}>
+      {/* Storage Hero Card (FR-APP-33) */}
+      <View style={[styles.storageCard, isDark && styles.storageCardDark, T.cardShadow]}>
+        <View pointerEvents="none" style={styles.storageGlowOrb} />
         <View style={[styles.storageTopRow, isRTL && styles.rtlRow]}>
           <View>
-            <Text style={[styles.storageLabel, isDark && styles.textMutedDark]}>
+            <Text style={styles.storageLabel}>
               {t.storageUsed}
             </Text>
-            <Text style={[styles.storageValue, isDark && styles.textLight]}>
-              {totalStorageMB} <Text style={{ fontSize: 16, fontWeight: '600' }}>MB</Text>
+            <Text style={styles.storageValue}>
+              {totalStorageMB} <Text style={{ fontSize: 16, fontWeight: '700', color: '#FDE68A' }}>MB</Text>
             </Text>
           </View>
 
           {(offlineTab === 'pdfs' ? savedOfflinePdfs.length > 0 : downloadedLessons.length > 0) && (
             <TouchableOpacity style={styles.clearBtn} onPress={handleClearAll}>
-              <Ionicons name="trash-outline" size={16} color="#EF4444" />
+              <Ionicons name="trash-outline" size={16} color="#FECACA" />
               <Text style={styles.clearBtnText}>{t.deleteAll}</Text>
             </TouchableOpacity>
           )}
@@ -136,11 +139,11 @@ export const DownloadsScreen = () => {
           <View
             style={[
               styles.storageBarFill,
-              { width: `${Math.min(100, Math.max(5, (parseFloat(totalStorageMB) / 200) * 100))}%` },
+              { width: `${Math.min(100, Math.max(6, (parseFloat(totalStorageMB) / 200) * 100))}%` },
             ]}
           />
         </View>
-        <Text style={[styles.storageSubtext, isDark && styles.textMutedDark]}>
+        <Text style={styles.storageSubtext}>
           {downloadedLessons.length} {t.lessonCount} • {savedOfflinePdfs.length} PDF{' '}
           {language === 'ar'
             ? 'متاحة بدون إنترنت'
@@ -152,15 +155,15 @@ export const DownloadsScreen = () => {
       </View>
 
       {/* Audio vs Saved PDFs Segmented Switch */}
-      <View style={[styles.segmentBar, isDark && styles.prefBannerDark, isRTL && styles.rtlRow]}>
+      <View style={[styles.segmentBar, isDark && styles.prefBannerDark, T.cardShadow, isRTL && styles.rtlRow]}>
         <TouchableOpacity
-          style={[styles.segmentBtn, offlineTab === 'audio' && styles.segmentBtnActive]}
+          style={[styles.segmentBtn, offlineTab === 'audio' && { backgroundColor: '#0D9488' }]}
           onPress={() => setOfflineTab('audio')}
         >
           <Ionicons
-            name="musical-notes-outline"
+            name="musical-notes"
             size={15}
-            color={offlineTab === 'audio' ? '#FFFFFF' : '#64748B'}
+            color={offlineTab === 'audio' ? '#FFFFFF' : T.textMuted}
           />
           <Text style={[styles.segmentBtnText, offlineTab === 'audio' && styles.segmentBtnTextActive]}>
             {language === 'ar' ? 'الصوتيات' : language === 'am' ? 'የወረዱ ድምፆች' : 'Audio'} ({downloadedLessons.length})
@@ -168,13 +171,13 @@ export const DownloadsScreen = () => {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.segmentBtn, offlineTab === 'pdfs' && styles.segmentBtnActive]}
+          style={[styles.segmentBtn, offlineTab === 'pdfs' && { backgroundColor: '#D97706' }]}
           onPress={() => setOfflineTab('pdfs')}
         >
           <Ionicons
-            name="document-text-outline"
+            name="document-text"
             size={15}
-            color={offlineTab === 'pdfs' ? '#FFFFFF' : '#64748B'}
+            color={offlineTab === 'pdfs' ? '#FFFFFF' : T.textMuted}
           />
           <Text style={[styles.segmentBtnText, offlineTab === 'pdfs' && styles.segmentBtnTextActive]}>
             {language === 'ar' ? 'كتب PDF' : language === 'am' ? 'የወረዱ ኪታቦች (PDF)' : 'PDF Books'} ({savedOfflinePdfs.length})
@@ -183,8 +186,10 @@ export const DownloadsScreen = () => {
       </View>
 
       {/* Wi-Fi Only Preference Banner (FR-APP-32) */}
-      <View style={[styles.prefBanner, isDark && styles.prefBannerDark, isRTL && styles.rtlRow]}>
-        <Ionicons name="wifi" size={20} color="#0D9488" />
+      <View style={[styles.prefBanner, isDark && styles.prefBannerDark, T.cardShadow, isRTL && styles.rtlRow]}>
+        <View style={[styles.wifiIconBox, { backgroundColor: isDark ? '#0C4A6E' : '#E0F2FE' }]}>
+          <Ionicons name="wifi" size={19} color="#0284C7" />
+        </View>
         <View style={[styles.prefInfo, isRTL && { alignItems: 'flex-end' }]}>
           <Text style={[styles.prefTitle, isDark && styles.textLight]}>{t.wifiOnly}</Text>
           <Text style={[styles.prefDesc, isDark && styles.textMutedDark]}>
@@ -211,16 +216,16 @@ export const DownloadsScreen = () => {
           <TouchableOpacity
             style={[
               styles.filterChip,
-              selectedCatFilter === null && styles.filterChipActive,
               isDark && styles.filterChipDark,
+              selectedCatFilter === null && styles.filterChipActive,
             ]}
             onPress={() => setSelectedCatFilter(null)}
           >
             <Text
               style={[
                 styles.filterChipText,
-                selectedCatFilter === null && styles.filterChipTextActive,
                 isDark && styles.textLight,
+                selectedCatFilter === null && styles.filterChipTextActive,
               ]}
             >
               {t.all}
@@ -229,6 +234,7 @@ export const DownloadsScreen = () => {
 
           {categories.map((cat) => {
             const isSel = selectedCatFilter === cat.id;
+            const catCol = cat.color || getCategoryColor(cat.id);
             const catName =
               language === 'ar' ? cat.name_ar : language === 'am' ? cat.name_am : cat.name_en;
             return (
@@ -236,16 +242,16 @@ export const DownloadsScreen = () => {
                 key={cat.id}
                 style={[
                   styles.filterChip,
-                  isSel && styles.filterChipActive,
                   isDark && styles.filterChipDark,
+                  isSel && { backgroundColor: catCol, borderColor: catCol },
                 ]}
                 onPress={() => setSelectedCatFilter(isSel ? null : cat.id)}
               >
                 <Text
                   style={[
                     styles.filterChipText,
-                    isSel && styles.filterChipTextActive,
                     isDark && styles.textLight,
+                    isSel && styles.filterChipTextActive,
                   ]}
                 >
                   {catName}
@@ -334,18 +340,22 @@ export const DownloadsScreen = () => {
           ) : (
             downloadedLessons.map((item) => {
               const isCurrent = currentLesson?.id === item.id;
+              const itemCol = getCategoryColor(item.categoryId, PALETTE.teal);
               return (
                 <View
                   key={item.id}
                   style={[
                     styles.itemCard,
+                    { borderLeftWidth: isRTL ? 1 : 4, borderRightWidth: isRTL ? 4 : 1 },
+                    { borderLeftColor: isRTL ? T.border : itemCol, borderRightColor: isRTL ? itemCol : T.border },
                     isDark && styles.itemCardDark,
                     isCurrent && (isDark ? styles.itemCardCurrentDark : styles.itemCardCurrent),
+                    T.cardShadow,
                     isRTL && styles.rtlRow,
                   ]}
                 >
                   <TouchableOpacity
-                    style={styles.itemPlayBtn}
+                    style={[styles.itemPlayBtn, { backgroundColor: itemCol }]}
                     onPress={() => playLesson(toPlayableAudio(item))}
                   >
                     <Ionicons
@@ -360,7 +370,7 @@ export const DownloadsScreen = () => {
                       style={[
                         styles.itemTitle,
                         isDark && styles.textLight,
-                        isCurrent && { color: '#0D9488' },
+                        isCurrent && { color: itemCol },
                       ]}
                       numberOfLines={1}
                     >
@@ -372,15 +382,15 @@ export const DownloadsScreen = () => {
                   </View>
 
                   <TouchableOpacity
-                    style={styles.deleteBtn}
+                    style={[styles.actionIconPill, { backgroundColor: hexToRgba(itemCol, 0.12) }]}
                     onPress={() => exportLessonAudio(toPlayableAudio(item))}
                     disabled={exportingAudioId === item.id}
                     accessibilityLabel="Export audio to device"
                   >
                     <Ionicons
                       name={exportingAudioId === item.id ? 'hourglass-outline' : 'share-outline'}
-                      size={20}
-                      color="#0D9488"
+                      size={18}
+                      color={itemCol}
                     />
                   </TouchableOpacity>
 
@@ -388,7 +398,7 @@ export const DownloadsScreen = () => {
                     style={styles.deleteBtn}
                     onPress={() => deleteDownload(item.id)}
                   >
-                    <Ionicons name="trash-outline" size={20} color="#94A3B8" />
+                    <Ionicons name="trash-outline" size={19} color="#94A3B8" />
                   </TouchableOpacity>
                 </View>
               );
@@ -403,10 +413,10 @@ export const DownloadsScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F3F7F6',
   },
   containerDark: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#08111B',
   },
   content: {
     padding: 16,
@@ -416,16 +426,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row-reverse',
   },
   storageCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 18,
+    backgroundColor: '#064E3B',
+    borderRadius: 22,
+    padding: 20,
     marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderWidth: 1.5,
+    borderColor: '#14B8A6',
+    overflow: 'hidden',
+    position: 'relative',
   },
   storageCardDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#042B24',
+    borderColor: '#2DD4BF',
+  },
+  storageGlowOrb: {
+    position: 'absolute',
+    top: -40,
+    right: -30,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    backgroundColor: 'rgba(20, 184, 166, 0.22)',
   },
   storageTopRow: {
     flexDirection: 'row',
@@ -435,61 +456,70 @@ const styles = StyleSheet.create({
   },
   storageLabel: {
     fontSize: 12,
-    color: '#64748B',
-    fontWeight: '600',
+    color: '#A7F3D0',
+    fontWeight: '700',
     marginBottom: 4,
   },
   storageValue: {
-    fontSize: 28,
+    fontSize: 30,
     fontWeight: '900',
-    color: '#0D9488',
+    color: '#FFFFFF',
   },
   clearBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#FEF2F2',
-    paddingVertical: 6,
+    backgroundColor: 'rgba(220, 38, 38, 0.28)',
+    paddingVertical: 7,
     paddingHorizontal: 12,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: 'rgba(254, 202, 202, 0.45)',
   },
   clearBtnText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#EF4444',
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   storageBarTrack: {
     width: '100%',
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
     overflow: 'hidden',
     marginBottom: 8,
   },
   storageBarFill: {
     height: '100%',
-    backgroundColor: '#0D9488',
+    backgroundColor: '#FDE68A',
+    borderRadius: 4,
   },
   storageSubtext: {
-    fontSize: 11,
-    color: '#64748B',
+    fontSize: 11.5,
+    color: '#CCFBF1',
+    fontWeight: '600',
   },
   prefBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 20,
+    borderRadius: 16,
+    padding: 13,
+    marginBottom: 18,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#DCE7E4',
     gap: 12,
   },
   prefBannerDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#203247',
+  },
+  wifiIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   prefInfo: {
     flex: 1,
@@ -536,16 +566,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 12,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    gap: 12,
+    borderColor: '#DCE7E4',
+    gap: 11,
   },
   itemCardDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#203247',
   },
   itemCardCurrent: {
     borderColor: '#0D9488',
@@ -553,7 +583,14 @@ const styles = StyleSheet.create({
   },
   itemCardCurrentDark: {
     borderColor: '#14B8A6',
-    backgroundColor: '#0F2926',
+    backgroundColor: '#0C2927',
+  },
+  actionIconPill: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   itemPlayBtn: {
     width: 38,

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { useResponsiveLayout } from '../utils/responsive';
+import { hexToRgba } from '../theme/palette';
 
 export const TabBar = () => {
   const { activeTab, setActiveTab, t, isRTL, theme, downloadedIds, savedPdfNames } = useApp();
@@ -16,11 +17,11 @@ export const TabBar = () => {
   const labelSize = isSmallPhone ? 9.5 : isTablet ? 11.5 : 10.5;
 
   const tabs = [
-    { key: 'home', label: t.home, icon: 'home-outline', iconActive: 'home' },
-    { key: 'library', label: t.library, icon: 'library-outline', iconActive: 'library' },
-    { key: 'downloads', label: t.downloads, icon: 'arrow-down-circle-outline', iconActive: 'arrow-down-circle', badge: offlineTotalCount },
-    { key: 'newsFatwa', label: t.newsFatwa, icon: 'help-circle-outline', iconActive: 'help-circle' },
-    { key: 'more', label: t.more, icon: 'ellipsis-horizontal-circle-outline', iconActive: 'ellipsis-horizontal-circle' },
+    { key: 'home', label: t.home, icon: 'home-outline', iconActive: 'home', color: '#0D9488' },
+    { key: 'library', label: t.library, icon: 'library-outline', iconActive: 'library', color: '#4F46E5' },
+    { key: 'downloads', label: t.downloads, icon: 'arrow-down-circle-outline', iconActive: 'arrow-down-circle', badge: offlineTotalCount, color: '#0284C7' },
+    { key: 'newsFatwa', label: t.newsFatwa, icon: 'help-circle-outline', iconActive: 'help-circle', color: '#2563EB' },
+    { key: 'more', label: t.more, icon: 'ellipsis-horizontal-circle-outline', iconActive: 'ellipsis-horizontal-circle', color: '#D97706' },
   ];
 
   return (
@@ -49,7 +50,7 @@ export const TabBar = () => {
               key={tab.key}
               style={[
                 styles.tabItem,
-                isActive && (isDark ? styles.tabItemActiveDark : styles.tabItemActive),
+                isActive && { backgroundColor: hexToRgba(tab.color, isDark ? 0.18 : 0.11) },
               ]}
               onPress={() => setActiveTab(tab.key)}
               activeOpacity={0.75}
@@ -57,15 +58,15 @@ export const TabBar = () => {
               accessibilityState={{ selected: isActive }}
               accessibilityLabel={tab.label}
             >
-              {isActive && <View style={styles.activeTopIndicator} />}
+              {isActive && <View style={[styles.activeTopIndicator, { backgroundColor: tab.color }]} />}
               <View style={styles.iconWrap}>
                 <Ionicons
                   name={isActive ? tab.iconActive : tab.icon}
                   size={iconSize}
-                  color={isActive ? '#0D9488' : isDark ? '#64748B' : '#94A3B8'}
+                  color={isActive ? tab.color : isDark ? '#64748B' : '#94A3B8'}
                 />
                 {tab.badge > 0 && (
-                  <View style={styles.badge}>
+                  <View style={[styles.badge, { backgroundColor: isActive ? tab.color : '#0D9488' }]}>
                     <Text style={styles.badgeText}>{tab.badge > 99 ? '99+' : tab.badge}</Text>
                   </View>
                 )}
@@ -75,7 +76,7 @@ export const TabBar = () => {
                   styles.tabLabel,
                   { fontSize: labelSize },
                   isDark && styles.tabLabelDark,
-                  isActive && styles.tabLabelActive,
+                  isActive && { color: isDark ? '#F8FAFC' : tab.color, fontWeight: '800' },
                 ]}
                 numberOfLines={1}
                 adjustsFontSizeToFit
@@ -97,16 +98,16 @@ const styles = StyleSheet.create({
     paddingTop: 6,
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
+    borderTopColor: '#DCE7E4',
+    elevation: 10,
+    shadowColor: '#0F766E',
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
   },
   tabBarDark: {
-    backgroundColor: '#0F172A',
-    borderTopColor: '#1E293B',
+    backgroundColor: '#08111B',
+    borderTopColor: '#18283B',
   },
   tabBarInner: {
     width: '100%',

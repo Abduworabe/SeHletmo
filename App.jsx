@@ -48,7 +48,7 @@ const MainApp = () => {
     <SafeAreaView style={[styles.root, isDark && styles.rootDark]} edges={['top', 'left', 'right']}>
       <StatusBar
         barStyle={isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={isDark ? '#0F172A' : '#FFFFFF'}
+        backgroundColor={isDark ? '#08111B' : '#FFFFFF'}
         translucent={false}
       />
       <PushNotificationToast />
@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   rootDark: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#08111B',
   },
   screenContainer: {
     flex: 1,

@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
 import { useAudioPlayer } from '../context/AudioPlayerContext';
 import { normalizeSearchText } from '../utils/textUtils';
+import { PALETTE, hexToRgba, getThemeTokens } from '../theme/palette';
 
 export const NewsFatwaScreen = () => {
   const {
@@ -31,6 +32,7 @@ export const NewsFatwaScreen = () => {
 
   const { playLesson, currentLesson, isPlaying, togglePlayPause } = useAudioPlayer();
   const isDark = theme === 'dark';
+  const T = getThemeTokens(isDark);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFatwaFilter, setSelectedFatwaFilter] = useState('all');
@@ -76,11 +78,11 @@ export const NewsFatwaScreen = () => {
   };
 
   const fatwaFilters = [
-    { key: 'all', label: language === 'ar' ? 'الكل' : language === 'am' ? 'ሁሉም' : 'All' },
-    { key: 'audio', label: language === 'ar' ? 'صوتي' : language === 'am' ? '🎧 በድምፅ' : '🎧 Audio' },
-    { key: 'aqeedah', label: language === 'ar' ? 'العقيدة والمنهج' : language === 'am' ? 'ዐቂዳና መንሐጅ' : 'Aqeedah' },
-    { key: 'fiqh', label: language === 'ar' ? 'الفقه والعبادات' : language === 'am' ? 'ፊቅህና ኢባዳ' : 'Fiqh' },
-    { key: 'family', label: language === 'ar' ? 'الأسرة والمرأة' : language === 'am' ? 'ቤተሰብና ሴቶች' : 'Family' },
+    { key: 'all', color: '#0D9488', label: language === 'ar' ? 'الكل' : language === 'am' ? 'ሁሉም' : 'All' },
+    { key: 'audio', color: '#2563EB', label: language === 'ar' ? 'صوتي' : language === 'am' ? '🎧 በድምፅ' : '🎧 Audio' },
+    { key: 'aqeedah', color: '#059669', label: language === 'ar' ? 'العقيدة والمنهج' : language === 'am' ? 'ዐቂዳና መንሐጅ' : 'Aqeedah' },
+    { key: 'fiqh', color: '#4F46E5', label: language === 'ar' ? 'الفقه والعبادات' : language === 'am' ? 'ፊቅህና ኢባዳ' : 'Fiqh' },
+    { key: 'family', color: '#E11D48', label: language === 'ar' ? 'الأسرة والمرأة' : language === 'am' ? 'ቤተሰብና ሴቶች' : 'Family' },
   ];
 
   const normalizedQ = normalizeSearchText(searchQuery);
@@ -101,7 +103,7 @@ export const NewsFatwaScreen = () => {
   });
 
   return (
-    <View style={[styles.container, isDark && styles.containerDark]}>
+    <View style={[styles.container, { backgroundColor: T.bg }]}>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -109,8 +111,8 @@ export const NewsFatwaScreen = () => {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor="#0D9488"
-            colors={['#0D9488']}
+            tintColor={PALETTE.teal}
+            colors={[PALETTE.teal, PALETTE.sapphire]}
           />
         }
       >
@@ -124,25 +126,27 @@ export const NewsFatwaScreen = () => {
             onPress={() => setShowScheduleModal(true)}
             activeOpacity={0.8}
           >
-            <Ionicons name="calendar-outline" size={16} color="#0D9488" />
+            <Ionicons name="calendar" size={15} color="#FFFFFF" />
             <Text style={styles.scheduleChipText}>{t.weeklySchedule}</Text>
           </TouchableOpacity>
         </View>
 
         <View>
           {/* Search Input */}
-          <View style={[styles.searchBar, isDark && styles.searchBarDark, isRTL && styles.rtlRow]}>
-            <Ionicons name="search" size={18} color="#94A3B8" />
+          <View style={[styles.searchBar, isDark && styles.searchBarDark, T.cardShadow, isRTL && styles.rtlRow]}>
+            <View style={[styles.searchIconPill, { backgroundColor: isDark ? '#1E3A8A' : '#DBEAFE' }]}>
+              <Ionicons name="search" size={16} color="#2563EB" />
+            </View>
             <TextInput
               style={[styles.searchInput, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}
               placeholder={t.searchPlaceholder}
-              placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+              placeholderTextColor={T.textMuted}
               value={searchQuery}
               onChangeText={setSearchQuery}
             />
             {searchQuery.length > 0 && (
               <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <Ionicons name="close-circle" size={18} color="#94A3B8" />
+                <Ionicons name="close-circle" size={18} color={T.textMuted} />
               </TouchableOpacity>
             )}
           </View>
@@ -161,7 +165,7 @@ export const NewsFatwaScreen = () => {
                     style={[
                       styles.fatwaFilterChip,
                       isDark && styles.searchBarDark,
-                      isActive && styles.fatwaFilterChipActive,
+                      isActive && { backgroundColor: flt.color, borderColor: flt.color },
                     ]}
                     onPress={() => setSelectedFatwaFilter(flt.key)}
                   >
@@ -185,6 +189,7 @@ export const NewsFatwaScreen = () => {
               const answer = getBody(fatwa);
               const isThisPlaying = currentLesson?.id === fatwa.id;
               const durMins = fatwa.duration_sec ? Math.max(1, Math.round(fatwa.duration_sec / 60)) : null;
+              const cardAccent = fatwa.answer_audio_url ? '#2563EB' : '#0D9488';
 
               const handlePlayFatwaAudio = () => {
                 if (!fatwa.answer_audio_url) return;
@@ -213,8 +218,11 @@ export const NewsFatwaScreen = () => {
                   key={fatwa.id}
                   style={[
                     styles.fatwaCard,
+                    { borderLeftWidth: isRTL ? 1 : 4, borderRightWidth: isRTL ? 4 : 1 },
+                    { borderLeftColor: isRTL ? T.border : cardAccent, borderRightColor: isRTL ? cardAccent : T.border },
                     isDark && styles.fatwaCardDark,
-                    isThisPlaying && { borderColor: '#0D9488', borderWidth: 1.5 },
+                    isThisPlaying && { borderColor: cardAccent, borderWidth: 1.5 },
+                    T.cardShadow,
                   ]}
                 >
                   <TouchableOpacity
@@ -222,18 +230,18 @@ export const NewsFatwaScreen = () => {
                     onPress={() => setExpandedFatwaId(isExpanded ? null : fatwa.id)}
                     activeOpacity={0.8}
                   >
-                    <View style={styles.fatwaIconWrap}>
+                    <View style={[styles.fatwaIconWrap, { backgroundColor: hexToRgba(cardAccent, isDark ? 0.22 : 0.12) }]}>
                       <Ionicons
-                        name={fatwa.answer_audio_url ? 'volume-high-outline' : 'help-circle-outline'}
+                        name={fatwa.answer_audio_url ? 'volume-high' : 'help-circle'}
                         size={20}
-                        color="#0D9488"
+                        color={cardAccent}
                       />
                     </View>
                     <View style={[styles.fatwaTitleWrap, isRTL && { alignItems: 'flex-end' }]}>
                       <Text style={[styles.fatwaQuestion, isDark && styles.textLight, isRTL && { textAlign: 'right' }]}>
                         {title}
                       </Text>
-                      <Text style={styles.fatwaCategoryTag}>
+                      <Text style={[styles.fatwaCategoryTag, { color: isDark ? '#93C5FD' : cardAccent }]}>
                         {fatwa.categoryName || fatwa.category}
                         {fatwa.answer_audio_url
                           ? ` • 🎧 ${durMins || 5} ${language === 'ar' ? 'د' : language === 'am' ? 'ደቂቃ' : 'min'}`
@@ -243,7 +251,7 @@ export const NewsFatwaScreen = () => {
                     <Ionicons
                       name={isExpanded ? 'chevron-up' : 'chevron-down'}
                       size={20}
-                      color="#64748B"
+                      color={T.textMuted}
                     />
                   </TouchableOpacity>
 
@@ -384,10 +392,10 @@ export const NewsFatwaScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F3F7F6',
   },
   containerDark: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#08111B',
   },
   content: {
     padding: 16,
@@ -404,8 +412,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   fatwaHeading: {
-    fontSize: 17,
-    fontWeight: '800',
+    fontSize: 18,
+    fontWeight: '900',
     color: '#0F172A',
     flex: 1,
   },
@@ -413,17 +421,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#F0FDFA',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#CCFBF1',
+    backgroundColor: '#0D9488',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 13,
   },
   scheduleChipText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#0D9488',
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   fatwaChipRow: {
     gap: 8,
@@ -432,11 +438,11 @@ const styles = StyleSheet.create({
   },
   fatwaFilterChip: {
     backgroundColor: '#FFFFFF',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
+    paddingVertical: 7,
+    paddingHorizontal: 13,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#DCE7E4',
   },
   fatwaFilterChipActive: {
     backgroundColor: '#0D9488',
@@ -444,52 +450,59 @@ const styles = StyleSheet.create({
   },
   fatwaFilterText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#64748B',
   },
   fatwaFilterTextActive: {
     color: '#FFFFFF',
-    fontWeight: '700',
+    fontWeight: '800',
   },
   scheduleBtnDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#0F766E',
   },
   cardSurfaceDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#203247',
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 44,
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    height: 46,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginBottom: 16,
-    gap: 8,
+    borderColor: '#DCE7E4',
+    marginBottom: 14,
+    gap: 10,
+  },
+  searchIconPill: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   searchBarDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#203247',
   },
   searchInput: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 13.5,
+    color: '#0F172A',
   },
   fatwaCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#DCE7E4',
   },
   fatwaCardDark: {
-    backgroundColor: '#1E293B',
-    borderColor: '#334155',
+    backgroundColor: '#101D2C',
+    borderColor: '#203247',
   },
   fatwaHeader: {
     flexDirection: 'row',
@@ -497,9 +510,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   fatwaIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 13,
     backgroundColor: '#F0FDFA',
     justifyContent: 'center',
     alignItems: 'center',
