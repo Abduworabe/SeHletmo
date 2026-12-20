@@ -49,6 +49,7 @@ export const FullPlayerModal = () => {
     setSleepTimer,
     isFullPlayerVisible,
     setIsFullPlayerVisible,
+    closePlayer,
     audioError,
     isPlayingOfflineFile,
   } = useAudioPlayer();
@@ -217,9 +218,25 @@ export const FullPlayerModal = () => {
             {t.playing}
           </Text>
 
-          <TouchableOpacity style={styles.iconButton} onPress={onShare}>
-            <Ionicons name="share-social-outline" size={22} color={isDark ? '#F8FAFC' : '#0F172A'} />
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <TouchableOpacity style={styles.iconButton} onPress={onShare}>
+              <Ionicons name="share-social-outline" size={22} color={isDark ? '#F8FAFC' : '#0F172A'} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.iconButton,
+                {
+                  borderRadius: 18,
+                  backgroundColor: isDark ? 'rgba(225, 29, 72, 0.16)' : '#FFF1F2',
+                },
+              ]}
+              onPress={closePlayer}
+              accessibilityLabel="Close audio player"
+              accessibilityRole="button"
+            >
+              <Ionicons name="close" size={21} color={isDark ? '#FDA4AF' : '#E11D48'} />
+            </TouchableOpacity>
+          </View>
         </View>
 
         <ScrollView

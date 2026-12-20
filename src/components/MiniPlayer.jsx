@@ -8,7 +8,7 @@ import { getBookCover } from '../data/bookCovers';
 import { useResponsiveLayout } from '../utils/responsive';
 
 export const MiniPlayer = () => {
-  const { currentLesson, isPlaying, togglePlayPause, setIsFullPlayerVisible, positionSec, durationSec, skipBy } =
+  const { currentLesson, isPlaying, togglePlayPause, closePlayer, setIsFullPlayerVisible, positionSec, durationSec, skipBy } =
     useAudioPlayer();
   const { language, isRTL, theme } = useApp();
   const isDark = theme === 'dark';
@@ -89,7 +89,10 @@ export const MiniPlayer = () => {
 
           <TouchableOpacity
             style={styles.controlBtn}
-            onPress={() => skipBy(-15)}
+            onPress={(e) => {
+              e.stopPropagation();
+              skipBy(-15);
+            }}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
             <Ionicons name="refresh" size={isSmallPhone ? 17 : 18} color={isDark ? '#E2E8F0' : '#475569'} />
@@ -100,10 +103,30 @@ export const MiniPlayer = () => {
               styles.playPauseBtn,
               isSmallPhone && { width: 34, height: 34, borderRadius: 17 },
             ]}
-            onPress={togglePlayPause}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            onPress={(e) => {
+              e.stopPropagation();
+              togglePlayPause();
+            }}
+            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
           >
             <Ionicons name={isPlaying ? 'pause' : 'play'} size={isSmallPhone ? 18 : 20} color="#FFFFFF" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.closeBtn,
+              isDark && styles.closeBtnDark,
+              isSmallPhone && { width: 28, height: 28, borderRadius: 14 },
+            ]}
+            onPress={(e) => {
+              e.stopPropagation();
+              closePlayer();
+            }}
+            hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
+            accessibilityLabel="Close audio player"
+            accessibilityRole="button"
+          >
+            <Ionicons name="close" size={isSmallPhone ? 16 : 18} color={isDark ? '#FDA4AF' : '#E11D48'} />
           </TouchableOpacity>
         </View>
       </TouchableOpacity>
@@ -210,5 +233,19 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 5,
     elevation: 4,
+  },
+  closeBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#FFF1F2',
+    borderWidth: 1,
+    borderColor: '#FECDD3',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  closeBtnDark: {
+    backgroundColor: 'rgba(225, 29, 72, 0.16)',
+    borderColor: 'rgba(253, 164, 175, 0.35)',
   },
 });

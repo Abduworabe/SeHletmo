@@ -161,6 +161,33 @@ export const AudioPlayerProvider = ({ children }) => {
     setIsPlaying(false);
   }, []);
 
+  /**
+   * Stops playback, saves the current position, clears lock-screen controls,
+   * and dismisses both the mini player and full player modal.
+   */
+  const closePlayer = useCallback(() => {
+    if (currentLessonRef.current && positionSecRef.current > 0) {
+      savePlaybackPosition(currentLessonRef.current.id, Math.floor(positionSecRef.current));
+    }
+    cleanupNativePlayer();
+    isTrackLoadedRef.current = false;
+    pendingSeekSecRef.current = null;
+    seekTargetRef.current = null;
+    seekingHoldUntilRef.current = 0;
+    didFinishCurrentTrackRef.current = false;
+    currentLessonRef.current = null;
+    positionSecRef.current = 0;
+    durationSecRef.current = 0;
+    setIsPlaying(false);
+    setIsLoading(false);
+    setAudioError(null);
+    setPositionSec(0);
+    setDurationSec(0);
+    setIsFullPlayerVisible(false);
+    setSleepTimerRemaining(null);
+    setCurrentLesson(null);
+  }, [cleanupNativePlayer, savePlaybackPosition]);
+
   const playLesson = useCallback(
     async (lesson, initialSeekSec = null) => {
       if (!lesson) return;
@@ -591,6 +618,7 @@ export const AudioPlayerProvider = ({ children }) => {
     playPreviousPart,
     togglePlayPause,
     pauseAudio,
+    closePlayer,
     seekTo,
     skipBy,
     changeSpeed,
