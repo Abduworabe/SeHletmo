@@ -2,7 +2,7 @@
   "expo": {
     "name": "የሸይኽ ዐብዱልሐሚድ አል–ለተሚይ ትምህርቶች",
     "slug": "shaykh-latamo-lessons",
-    "version": "1.0.10",
+    "version": "1.0.11",
     "runtimeVersion": "1.0.7",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.abdilkerim.sehletmo",
-      "versionCode": 11,
+      "versionCode": 12,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES",
         "android.permission.RECORD_AUDIO",
