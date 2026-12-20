@@ -82,16 +82,16 @@ export const FullPlayerModal = () => {
   const [isSavingBlog, setIsSavingBlog] = useState(false);
   const [scrubSec, setScrubSec] = useState(null);
 
-  const trackRef = useRef(null);
-  const trackLayoutRef = useRef({ pageX: 24, width: Math.max(200, width - 48) });
+  const trackWidthRef = useRef(Math.max(200, width - 36));
+  const dragStartRef = useRef({ locX: 0, startPageX: 0 });
   const scrubSecRef = useRef(null);
 
   const effectiveDuration = durationSec > 0 ? durationSec : currentLesson?.duration_sec || 0;
 
-  const updateScrubFromPageX = (pageX) => {
-    const { pageX: trackX, width: trackW } = trackLayoutRef.current;
-    if (!trackW || !effectiveDuration || pageX == null) return null;
-    const ratio = Math.max(0, Math.min(1, (pageX - trackX) / trackW));
+  const updateScrubFromLocalX = (localX) => {
+    const trackW = trackWidthRef.current;
+    if (!trackW || !effectiveDuration || localX == null || Number.isNaN(localX)) return null;
+    const ratio = Math.max(0, Math.min(1, localX / trackW));
     const sec = Math.floor(ratio * effectiveDuration);
     scrubSecRef.current = sec;
     setScrubSec(sec);
@@ -99,26 +99,33 @@ export const FullPlayerModal = () => {
   };
 
   const handleScrubGrant = (evt) => {
-    const touchPageX = evt.nativeEvent.pageX;
-    if (trackRef.current && typeof trackRef.current.measure === 'function') {
-      trackRef.current.measure((_x, _y, w, _h, px) => {
-        if (w > 0) {
-          trackLayoutRef.current = { pageX: px, width: w };
-        }
-        updateScrubFromPageX(touchPageX);
-      });
-    } else {
-      updateScrubFromPageX(touchPageX);
-    }
+    const { locationX, pageX } = evt.nativeEvent;
+    const safeLocX = typeof locationX === 'number' ? locationX : 0;
+    const safePageX = typeof pageX === 'number' ? pageX : 0;
+    dragStartRef.current = { locX: safeLocX, startPageX: safePageX };
+    updateScrubFromLocalX(safeLocX);
   };
 
   const handleScrubMove = (evt) => {
-    updateScrubFromPageX(evt.nativeEvent.pageX);
+    const { pageX, locationX } = evt.nativeEvent;
+    const { locX, startPageX } = dragStartRef.current;
+    if (typeof pageX === 'number' && startPageX > 0) {
+      updateScrubFromLocalX(locX + (pageX - startPageX));
+    } else if (typeof locationX === 'number') {
+      updateScrubFromLocalX(locationX);
+    }
   };
 
   const handleScrubRelease = (evt) => {
-    const finalSec = updateScrubFromPageX(evt.nativeEvent.pageX);
-    const target = finalSec !== null ? finalSec : scrubSecRef.current;
+    const { pageX, locationX } = evt.nativeEvent;
+    const { locX, startPageX } = dragStartRef.current;
+    let finalSec = scrubSecRef.current;
+    if (typeof pageX === 'number' && startPageX > 0) {
+      finalSec = updateScrubFromLocalX(locX + (pageX - startPageX));
+    } else if (typeof locationX === 'number') {
+      finalSec = updateScrubFromLocalX(locationX);
+    }
+    const target = finalSec !== null && finalSec !== undefined ? finalSec : scrubSecRef.current;
     scrubSecRef.current = null;
     setScrubSec(null);
     if (target !== null && target !== undefined) {
@@ -431,20 +438,19 @@ export const FullPlayerModal = () => {
               </Text>
             </TouchableOpacity>
           </View>
+        </ScrollView>
 
+        {/* Fixed Player Dock (Scrubber + Controls + Utility Chips) outside ScrollView so dragging never conflicts */}
+        <View style={styles.playerDock}>
           {/* Scrubber / Progress Bar (supports both tap and drag) */}
           <View style={styles.progressContainer}>
             <View
-              ref={trackRef}
-              collapsable={false}
+              pointerEvents="box-only"
               style={styles.scrubberHitArea}
-              onLayout={() => {
-                if (trackRef.current && typeof trackRef.current.measure === 'function') {
-                  trackRef.current.measure((_x, _y, w, _h, px) => {
-                    if (w > 0) {
-                      trackLayoutRef.current = { pageX: px, width: w };
-                    }
-                  });
+              onLayout={(e) => {
+                const w = e.nativeEvent.layout.width;
+                if (w > 0) {
+                  trackWidthRef.current = w;
                 }
               }}
               onStartShouldSetResponder={() => true}
@@ -613,7 +619,7 @@ export const FullPlayerModal = () => {
               <Text style={[styles.utilityText, { color: isDark ? '#7DD3FC' : '#0369A1' }]}>Telegram</Text>
             </TouchableOpacity>
           </View>
-        </ScrollView>
+        </View>
 
         {/* Speed Selector Modal */}
         {showSpeedModal && (
@@ -724,9 +730,14 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 18,
-    paddingBottom: 28,
+    paddingBottom: 8,
     flexGrow: 1,
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+  },
+  playerDock: {
+    paddingHorizontal: 18,
+    paddingBottom: 20,
+    paddingTop: 4,
   },
   header: {
     flexDirection: 'row',

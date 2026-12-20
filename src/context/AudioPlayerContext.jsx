@@ -179,7 +179,7 @@ export const AudioPlayerProvider = ({ children }) => {
       isTrackLoadedRef.current = false;
       pendingSeekSecRef.current = initialPos > 0 ? initialPos : null;
       seekTargetRef.current = initialPos > 0 ? initialPos : null;
-      seekingHoldUntilRef.current = initialPos > 0 ? Date.now() + 1200 : 0;
+      seekingHoldUntilRef.current = initialPos > 0 ? Date.now() + 2500 : 0;
 
       setPositionSec(initialPos);
       positionSecRef.current = initialPos;
@@ -262,7 +262,7 @@ export const AudioPlayerProvider = ({ children }) => {
               if (pendingSeekSecRef.current !== null && pendingSeekSecRef.current > 0) {
                 const target = pendingSeekSecRef.current;
                 pendingSeekSecRef.current = null;
-                seekingHoldUntilRef.current = Date.now() + 1000;
+                seekingHoldUntilRef.current = Date.now() + 2500;
                 seekTargetRef.current = target;
                 Promise.resolve(player.seekTo(target)).catch(() => {});
               }
@@ -279,11 +279,11 @@ export const AudioPlayerProvider = ({ children }) => {
             const cur = Math.floor(status.currentTime);
             const isWithinSeekHold = Date.now() < seekingHoldUntilRef.current;
             const target = seekTargetRef.current;
-            const isStalePreSeekTick = isWithinSeekHold && target !== null && Math.abs(cur - target) > 2;
+            const isStalePreSeekTick = isWithinSeekHold && target !== null && Math.abs(cur - target) > 3;
 
             // Prevent stale pre-seek status ticks from snapping the progress bar back
             if (!isStalePreSeekTick) {
-              if (target !== null && Math.abs(cur - target) <= 2) {
+              if (target !== null && Math.abs(cur - target) <= 3) {
                 seekingHoldUntilRef.current = 0;
                 seekTargetRef.current = null;
               }
@@ -515,7 +515,7 @@ export const AudioPlayerProvider = ({ children }) => {
       const maxDur = durationSecRef.current || currentLessonRef.current?.duration_sec || 7200;
       const clamped = Math.max(0, Math.min(Math.round(targetSec), maxDur));
       didFinishCurrentTrackRef.current = false;
-      seekingHoldUntilRef.current = Date.now() + 1000;
+      seekingHoldUntilRef.current = Date.now() + 2500;
       seekTargetRef.current = clamped;
       setPositionSec(clamped);
       positionSecRef.current = clamped;
