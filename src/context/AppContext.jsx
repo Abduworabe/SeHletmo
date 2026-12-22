@@ -103,8 +103,14 @@ export const AppProvider = ({ children }) => {
   const [hasJoinedTelegramChannel, setHasJoinedTelegramChannel] = useState(
     Boolean(saved.hasJoinedTelegramChannel && saved.telegramJoinGateVersion === 'UmmahTechEthiopia_v1')
   );
+  const [noTelegramBypass, setNoTelegramBypass] = useState(
+    Boolean(saved.noTelegramBypass)
+  );
   const [telegramAuthChecked, setTelegramAuthChecked] = useState(() =>
-    Boolean(saved.hasJoinedTelegramChannel && saved.telegramJoinGateVersion === 'UmmahTechEthiopia_v1')
+    Boolean(
+      saved.noTelegramBypass ||
+        (saved.hasJoinedTelegramChannel && saved.telegramJoinGateVersion === 'UmmahTechEthiopia_v1')
+    )
   );
   const [telegramVerifyCode] = useState(() => {
     if (saved.telegramVerifyCode && /^[a-zA-Z0-9_-]{6,32}$/.test(saved.telegramVerifyCode)) {
@@ -371,6 +377,7 @@ export const AppProvider = ({ children }) => {
         hasSeenWelcomeSplash,
         welcomeSplashVersion: hasSeenWelcomeSplash ? '1.0.12' : saved.welcomeSplashVersion || '',
         hasJoinedTelegramChannel,
+        noTelegramBypass,
         telegramJoinGateVersion: hasJoinedTelegramChannel ? 'UmmahTechEthiopia_v1' : '',
         telegramVerifyCode,
         telegramVerifiedUserId,
@@ -412,6 +419,7 @@ export const AppProvider = ({ children }) => {
     hasCompletedOnboarding,
     hasSeenWelcomeSplash,
     hasJoinedTelegramChannel,
+    noTelegramBypass,
     telegramVerifyCode,
     telegramVerifiedUserId,
     user,
@@ -576,15 +584,24 @@ export const AppProvider = ({ children }) => {
     if (verifiedUserId) {
       setTelegramVerifiedUserId(String(verifiedUserId));
     }
+    setNoTelegramBypass(false);
     setTelegramWasRevoked(false);
     setTelegramAuthChecked(true);
     setHasJoinedTelegramChannel(true);
   }, []);
 
+  const continueWithoutTelegram = useCallback(() => {
+    setNoTelegramBypass(true);
+    setTelegramWasRevoked(false);
+    setTelegramAuthChecked(true);
+  }, []);
+
   // Fast background membership check against @UmmahTechEthiopia via Cloudflare Worker.
   // Runs FIRST before showing the gate modal so already-joined users are never blocked,
   // and continues checking periodically in the background.
+  // Users who explicitly indicated they have no Telegram account are never blocked.
   useEffect(() => {
+    if (noTelegramBypass) return;
     let cancelled = false;
     let isCheckingNow = false;
 
@@ -664,7 +681,7 @@ export const AppProvider = ({ children }) => {
       clearInterval(interval);
       appSub.remove();
     };
-  }, [hasJoinedTelegramChannel, telegramVerifyCode, telegramVerifiedUserId]);
+  }, [hasJoinedTelegramChannel, noTelegramBypass, telegramVerifyCode, telegramVerifiedUserId]);
 
   const toggleFavorite = (id) => {
     setFavoriteIds((prev) => {
@@ -2092,11 +2109,13 @@ export const AppProvider = ({ children }) => {
     markWelcomeSplashSeen,
     reopenWelcomeSplash,
     hasJoinedTelegramChannel,
+    noTelegramBypass,
     telegramAuthChecked,
     telegramVerifyCode,
     telegramVerifiedUserId,
     telegramWasRevoked,
     markTelegramChannelJoined,
+    continueWithoutTelegram,
     categories,
     series,
     lessons,

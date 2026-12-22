@@ -39,6 +39,7 @@ const COPY = {
     primaryBtn: (bot) => `በቴሌግራም ተቀላቀልና አረጋግጥ (@${bot})`,
     secondaryCheck: 'አባልነቴን ፈትሽ / ክፈት ✓',
     directChannelLink: (ch) => `ወይም ቻናሉን በቀጥታ ክፈት (@${ch})`,
+    noTelegramBtn: 'ቴሌግራም አካውንት የለኝም — በቀጥታ ግባ',
     checking: 'በማረጋገጥ ላይ...',
     notJoinedErr: (ch, bot) =>
       `እስካሁን አልተረጋገጠም። @${ch} ን Join ብለው በ @${bot} ላይ Confirm ይጫኑና ይመለሱ።`,
@@ -60,6 +61,7 @@ const COPY = {
     primaryBtn: (bot) => `انضم وتحقق عبر تيليجرام (@${bot})`,
     secondaryCheck: 'تحقق من العضوية الآن ✓',
     directChannelLink: (ch) => `أو افتح القناة مباشرة (@${ch})`,
+    noTelegramBtn: 'ليس لدي حساب تيليجرام — دخول مباشر',
     checking: 'جاري التحقق...',
     notJoinedErr: (ch, bot) =>
       `لم يتم التحقق بعد. تأكد من الانضمام إلى @${ch} والضغط على زر التأكيد في @${bot}.`,
@@ -81,6 +83,7 @@ const COPY = {
     primaryBtn: (bot) => `Join & Verify in Telegram (@${bot})`,
     secondaryCheck: 'Check Status & Enter ✓',
     directChannelLink: (ch) => `Or open @${ch} directly`,
+    noTelegramBtn: "I don't have a Telegram account — Continue",
     checking: 'Checking membership...',
     notJoinedErr: (ch, bot) =>
       `Not verified yet. Join @${ch} and tap Confirm inside @${bot}, then return here.`,
@@ -93,11 +96,13 @@ const COPY = {
 export const TelegramJoinGateModal = () => {
   const {
     hasJoinedTelegramChannel,
+    noTelegramBypass,
     telegramAuthChecked,
     telegramVerifyCode,
     telegramVerifiedUserId,
     telegramWasRevoked,
     markTelegramChannelJoined,
+    continueWithoutTelegram,
     hasCompletedOnboarding,
     hasSeenWelcomeSplash,
     appUpdateInfo,
@@ -124,6 +129,7 @@ export const TelegramJoinGateModal = () => {
   const visible =
     telegramAuthChecked &&
     !hasJoinedTelegramChannel &&
+    !noTelegramBypass &&
     hasCompletedOnboarding &&
     hasSeenWelcomeSplash &&
     !appUpdateInfo?.isForced;
@@ -412,6 +418,21 @@ export const TelegramJoinGateModal = () => {
                 <Ionicons name="open-outline" size={13} color={isDark ? '#7DD3FC' : '#0284C7'} />
                 <Text style={[styles.directLinkText, isDark && { color: '#7DD3FC' }]}>
                   {copy.directChannelLink(channelUsername)}
+                </Text>
+              </TouchableOpacity>
+
+              <View style={[styles.noTgDivider, isDark && { backgroundColor: '#1E3A4C' }]} />
+
+              <TouchableOpacity
+                style={[styles.noTgBtn, isDark && styles.noTgBtnDark]}
+                onPress={continueWithoutTelegram}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel={copy.noTelegramBtn}
+              >
+                <Ionicons name="arrow-forward-circle-outline" size={15} color={isDark ? '#CBD5E1' : '#475569'} />
+                <Text style={[styles.noTgBtnText, isDark && { color: '#CBD5E1' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  {copy.noTelegramBtn}
                 </Text>
               </TouchableOpacity>
 
@@ -748,6 +769,36 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0284C7',
     textDecorationLine: 'underline',
+  },
+  noTgDivider: {
+    width: '85%',
+    height: 1,
+    backgroundColor: '#E2E8F0',
+    marginTop: 2,
+    marginBottom: 8,
+  },
+  noTgBtn: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+    marginBottom: 8,
+  },
+  noTgBtnDark: {
+    borderColor: '#334155',
+    backgroundColor: 'rgba(148, 163, 184, 0.12)',
+  },
+  noTgBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
   },
   footerNote: {
     fontSize: 11,
