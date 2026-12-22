@@ -27,7 +27,7 @@ import {
 const COPY = {
   am: {
     salam: 'አሰላሙ ዐለይኩም ወራሕመቱላሂ ወበረካቱሁ',
-    scholarName: 'የተከበሩ ሸይኽ ዐብዱልሐሚድ ኢብኑ ያሲን አል–ለተሚይ',
+    scholarName: 'ሸይኽ ዐብዱልሐሚድ ኢብኑ ያሲን አል–ለተሚይ',
     scholarHonorific: '(ሐፊዘሁሏህ)',
     appLine: 'ትምህርቶች፣ ኪታቦችና ፈታዋዎች',
     badge: 'በበጎ ሥራና በተቅዋ እንተባበር',
@@ -93,7 +93,9 @@ const COPY = {
 export const TelegramJoinGateModal = () => {
   const {
     hasJoinedTelegramChannel,
+    telegramAuthChecked,
     telegramVerifyCode,
+    telegramVerifiedUserId,
     telegramWasRevoked,
     markTelegramChannelJoined,
     hasCompletedOnboarding,
@@ -118,7 +120,9 @@ export const TelegramJoinGateModal = () => {
 
   const awaitingReturnRef = useRef(false);
 
+  // Only show the gate AFTER the fast startup background check confirms user hasn't joined
   const visible =
+    telegramAuthChecked &&
     !hasJoinedTelegramChannel &&
     hasCompletedOnboarding &&
     hasSeenWelcomeSplash &&
@@ -177,13 +181,20 @@ export const TelegramJoinGateModal = () => {
   const checkServerVerification = useCallback(
     async (silentIfPending = false) => {
       if (!verifyWorkerUrl) return false;
-      setIsChecking(true);
-      if (!silentIfPending) setErrorMsg('');
+      if (!silentIfPending) {
+        setIsChecking(true);
+        setErrorMsg('');
+      }
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
       try {
+        const userParam = telegramVerifiedUserId
+          ? `&user_id=${encodeURIComponent(telegramVerifiedUserId)}`
+          : '';
         const checkUrl = `${verifyWorkerUrl}/verify-status?code=${encodeURIComponent(
           telegramVerifyCode
-        )}&t=${Date.now()}`;
-        const res = await fetch(checkUrl, { method: 'GET' });
+        )}${userParam}&t=${Date.now()}`;
+        const res = await fetch(checkUrl, { method: 'GET', signal: controller.signal });
         const data = await res.json().catch(() => null);
         if (res.ok && data?.verified === true) {
           markTelegramChannelJoined(data.userId || null);
@@ -201,36 +212,34 @@ export const TelegramJoinGateModal = () => {
         }
         return false;
       } finally {
-        setIsChecking(false);
+        clearTimeout(timeoutId);
+        if (!silentIfPending) setIsChecking(false);
       }
     },
-    [verifyWorkerUrl, telegramVerifyCode, markTelegramChannelJoined, language, channelUsername, botUsername]
+    [verifyWorkerUrl, telegramVerifyCode, telegramVerifiedUserId, markTelegramChannelJoined, language, channelUsername, botUsername]
   );
 
-  // Auto-check immediately when returning from Telegram
+  // Instant check whenever the modal opens OR user returns to app (even after OS reload!)
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || !isStrictMode) return;
+    const initTimer = setTimeout(() => {
+      checkServerVerification(true);
+    }, 0);
     const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active' && awaitingReturnRef.current) {
+      if (nextState === 'active') {
         awaitingReturnRef.current = false;
-        if (isStrictMode) {
-          checkServerVerification(false);
-        } else {
-          markTelegramChannelJoined();
-        }
+        checkServerVerification(false);
       }
     });
-    return () => sub.remove();
-  }, [visible, isStrictMode, checkServerVerification, markTelegramChannelJoined]);
-
-  // Fast silent poll while waiting after opening Telegram
-  useEffect(() => {
-    if (!visible || !isStrictMode || !hasLaunchedTg) return;
     const id = setInterval(() => {
       checkServerVerification(true);
-    }, 3500);
-    return () => clearInterval(id);
-  }, [visible, isStrictMode, hasLaunchedTg, checkServerVerification]);
+    }, 1800);
+    return () => {
+      clearTimeout(initTimer);
+      sub.remove();
+      clearInterval(id);
+    };
+  }, [visible, isStrictMode, checkServerVerification]);
 
   if (!visible) return null;
 

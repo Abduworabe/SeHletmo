@@ -103,6 +103,9 @@ export const AppProvider = ({ children }) => {
   const [hasJoinedTelegramChannel, setHasJoinedTelegramChannel] = useState(
     Boolean(saved.hasJoinedTelegramChannel && saved.telegramJoinGateVersion === 'UmmahTechEthiopia_v1')
   );
+  const [telegramAuthChecked, setTelegramAuthChecked] = useState(() =>
+    Boolean(saved.hasJoinedTelegramChannel && saved.telegramJoinGateVersion === 'UmmahTechEthiopia_v1')
+  );
   const [telegramVerifyCode] = useState(() => {
     if (saved.telegramVerifyCode && /^[a-zA-Z0-9_-]{6,32}$/.test(saved.telegramVerifyCode)) {
       return saved.telegramVerifyCode;
@@ -574,26 +577,33 @@ export const AppProvider = ({ children }) => {
       setTelegramVerifiedUserId(String(verifiedUserId));
     }
     setTelegramWasRevoked(false);
+    setTelegramAuthChecked(true);
     setHasJoinedTelegramChannel(true);
   }, []);
 
-  // Continuous background membership check against @UmmahTechEthiopia via Cloudflare Worker.
-  // Only re-locks when Telegram explicitly confirms the user left (never on offline/network errors).
+  // Fast background membership check against @UmmahTechEthiopia via Cloudflare Worker.
+  // Runs FIRST before showing the gate modal so already-joined users are never blocked,
+  // and continues checking periodically in the background.
   useEffect(() => {
-    if (!hasJoinedTelegramChannel) return;
     let cancelled = false;
     let isCheckingNow = false;
 
     const runBgCheck = async () => {
-      if (cancelled || isCheckingNow || isOffline) return;
+      if (cancelled || isCheckingNow) return;
       isCheckingNow = true;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
       try {
         let cfg = getVerifyConfig();
         if (!cfg?.verifyWorkerUrl) {
-          const fresh = await refreshRemoteMediaConfig(4000);
+          const fresh = await refreshRemoteMediaConfig(3000);
           if (fresh?.verifyWorkerUrl) cfg = fresh;
         }
-        if (cancelled || !cfg?.verifyWorkerUrl) return;
+        if (cancelled) return;
+        if (!cfg?.verifyWorkerUrl) {
+          setTelegramAuthChecked(true);
+          return;
+        }
 
         const userParam = telegramVerifiedUserId
           ? `&user_id=${encodeURIComponent(telegramVerifiedUserId)}`
@@ -601,44 +611,60 @@ export const AppProvider = ({ children }) => {
         const url = `${cfg.verifyWorkerUrl}/verify-status?code=${encodeURIComponent(
           telegramVerifyCode
         )}${userParam}&t=${Date.now()}`;
-        const res = await fetch(url, { method: 'GET' });
-        if (!res.ok) return;
+        const res = await fetch(url, { method: 'GET', signal: controller.signal });
+        if (!res.ok) {
+          if (!hasJoinedTelegramChannel) setTelegramAuthChecked(true);
+          return;
+        }
         const data = await res.json().catch(() => null);
-        if (cancelled || !data || data.ok !== true) return;
+        if (cancelled || !data || data.ok !== true) {
+          if (!hasJoinedTelegramChannel) setTelegramAuthChecked(true);
+          return;
+        }
 
         if (data.verified === true) {
           if (data.userId && String(data.userId) !== String(telegramVerifiedUserId || '')) {
             setTelegramVerifiedUserId(String(data.userId));
           }
+          setTelegramWasRevoked(false);
+          setHasJoinedTelegramChannel(true);
+          setTelegramAuthChecked(true);
           return;
         }
 
+        // Explicitly confirmed not a member (or KV code never verified)
         const confirmedLeft = data.recheckSource === 'live_telegram';
         const unverifiedLegacy = data.recheckSource === 'kv_missing' && !telegramVerifiedUserId;
-        if (confirmedLeft || unverifiedLegacy) {
+        if (!hasJoinedTelegramChannel) {
+          setTelegramAuthChecked(true);
+        } else if (confirmedLeft || unverifiedLegacy) {
           setTelegramWasRevoked(confirmedLeft);
           setHasJoinedTelegramChannel(false);
+          setTelegramAuthChecked(true);
         }
       } catch {
-        // Ignore network/timeout errors so offline users are never falsely locked out
+        // On network timeout/offline: don't revoke already-verified users;
+        // if not yet verified, allow the gate to render after the fast timeout.
+        if (!hasJoinedTelegramChannel) setTelegramAuthChecked(true);
       } finally {
+        clearTimeout(timeoutId);
         isCheckingNow = false;
       }
     };
 
-    const startupTimer = setTimeout(runBgCheck, 1500);
-    const interval = setInterval(runBgCheck, 90000);
+    // Immediate startup check (0ms delay for fast unlock!)
+    runBgCheck();
+    const interval = setInterval(runBgCheck, hasJoinedTelegramChannel ? 90000 : 2500);
     const appSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') runBgCheck();
     });
 
     return () => {
       cancelled = true;
-      clearTimeout(startupTimer);
       clearInterval(interval);
       appSub.remove();
     };
-  }, [hasJoinedTelegramChannel, isOffline, telegramVerifyCode, telegramVerifiedUserId]);
+  }, [hasJoinedTelegramChannel, telegramVerifyCode, telegramVerifiedUserId]);
 
   const toggleFavorite = (id) => {
     setFavoriteIds((prev) => {
@@ -2066,6 +2092,7 @@ export const AppProvider = ({ children }) => {
     markWelcomeSplashSeen,
     reopenWelcomeSplash,
     hasJoinedTelegramChannel,
+    telegramAuthChecked,
     telegramVerifyCode,
     telegramVerifiedUserId,
     telegramWasRevoked,

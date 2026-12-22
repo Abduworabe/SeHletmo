@@ -73,7 +73,7 @@ function sanitizeCode(raw) {
   return code;
 }
 
-const SCHOLAR_NAME_AM = 'የተከበሩ ሸይኽ ዐብዱልሐሚድ ኢብኑ ያሲን አል–ለተሚይ (ሐፊዘሁሏህ)';
+const SCHOLAR_NAME_AM = 'ሸይኽ ዐብዱልሐሚድ ኢብኑ ያሲን አል–ለተሚይ (ሐፊዘሁሏህ)';
 const SCHOLAR_NAME_AR = 'فضيلة الشيخ عبد الحميد بن ياسين اللتمي حفظه الله';
 const SCHOLAR_NAME_EN = 'Shaykh Abdulhamid ibn Yasin Al-Latamiyy (may Allah preserve him)';
 
