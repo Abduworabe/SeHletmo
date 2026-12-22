@@ -11,12 +11,9 @@ BOT_USERNAME = "UmmahTechEthiopiaBot"
 #   npx wrangler secret put BOT_TOKEN
 #   npx wrangler secret put WEBHOOK_SECRET
 
-# Required Cloudflare KV namespace for @UmmahTechEthiopiaBot verification codes:
-#   npx wrangler kv namespace create VERIFY_KV
-# Then uncomment and paste your returned KV namespace ID below:
-# [[kv_namespaces]]
-# binding = "VERIFY_KV"
-# id = "your_verify_kv_namespace_id"
+[[kv_namespaces]]
+binding = "VERIFY_KV"
+id = "947eab0a1d134275a3858a5c8275f6b1"
 
 # Optional Cloudflare KV namespace for caching message-to-file_id audio mappings:
 # [[kv_namespaces]]
