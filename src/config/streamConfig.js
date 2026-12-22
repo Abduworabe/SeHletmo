@@ -38,6 +38,9 @@ let customProxyOrigin = '';
 let resolvedProxyOrigin = '';
 let remoteCdnBaseUrl = '';
 let remoteProxyBaseUrl = '';
+let remoteVerifyWorkerUrl = '';
+let remoteVerifyChannelUsername = 'UmmahTechEthiopia';
+let remoteVerifyBotUsername = 'UmmahTechEthiopiaBot';
 
 export function normalizeProxyOrigin(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return '';
@@ -52,6 +55,23 @@ export function normalizeProxyOrigin(rawUrl) {
 
 remoteCdnBaseUrl = normalizeProxyOrigin(mediaConfig?.cdnBaseUrl || '');
 remoteProxyBaseUrl = normalizeProxyOrigin(mediaConfig?.proxyBaseUrl || '');
+remoteVerifyWorkerUrl = normalizeProxyOrigin(mediaConfig?.verifyWorkerUrl || '');
+remoteVerifyChannelUsername =
+  String(mediaConfig?.verifyChannelUsername || 'UmmahTechEthiopia')
+    .trim()
+    .replace(/^@/, '') || 'UmmahTechEthiopia';
+remoteVerifyBotUsername =
+  String(mediaConfig?.verifyBotUsername || 'UmmahTechEthiopiaBot')
+    .trim()
+    .replace(/^@/, '') || 'UmmahTechEthiopiaBot';
+
+export function getVerifyConfig() {
+  return {
+    verifyWorkerUrl: remoteVerifyWorkerUrl,
+    verifyChannelUsername: remoteVerifyChannelUsername,
+    verifyBotUsername: remoteVerifyBotUsername,
+  };
+}
 
 export function getCloudCdnBaseUrl() {
   return remoteCdnBaseUrl;
@@ -101,9 +121,23 @@ export async function refreshRemoteMediaConfig(timeoutMs = 4000) {
     if (data?.proxyBaseUrl) {
       remoteProxyBaseUrl = normalizeProxyOrigin(data.proxyBaseUrl);
     }
+    if (typeof data?.verifyWorkerUrl === 'string') {
+      remoteVerifyWorkerUrl = normalizeProxyOrigin(data.verifyWorkerUrl);
+    }
+    if (data?.verifyChannelUsername) {
+      remoteVerifyChannelUsername =
+        String(data.verifyChannelUsername).trim().replace(/^@/, '') || 'UmmahTechEthiopia';
+    }
+    if (data?.verifyBotUsername) {
+      remoteVerifyBotUsername =
+        String(data.verifyBotUsername).trim().replace(/^@/, '') || 'UmmahTechEthiopiaBot';
+    }
     return {
       cdnBaseUrl: remoteCdnBaseUrl,
       proxyBaseUrl: remoteProxyBaseUrl,
+      verifyWorkerUrl: remoteVerifyWorkerUrl,
+      verifyChannelUsername: remoteVerifyChannelUsername,
+      verifyBotUsername: remoteVerifyBotUsername,
     };
   } catch {
     clearTimeout(timer);

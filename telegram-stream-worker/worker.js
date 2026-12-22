@@ -1,95 +1,351 @@
 /**
- * Telegram Audio Stream Proxy - Cloudflare Worker
- * 
- * Streams audio lessons directly from the public Telegram channel (@abdulham)
- * to the mobile app with HTTP Range support (206 Partial Content) and edge caching.
+ * Telegram Audio Stream & Channel Membership Verification Worker (Cloudflare)
+ *
+ * Handles:
+ * 1. /stream?msg_id=<id>          -> Audio proxy from @abdulham with HTTP Range support
+ * 2. /webhook                     -> Telegram Bot webhook for @UmmahTechEthiopiaBot
+ * 3. /verify-status?code=<code>   -> Checks whether a device code was verified via the bot
+ * 4. /verify-member?user_id=<id>  -> Direct getChatMember check against @abdulham
  */
 
-export default {
-  async fetch(request, env, ctx) {
-    const url = new URL(request.url);
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, HEAD, OPTIONS',
+  'Access-Control-Allow-Headers': 'Range, Content-Type, Accept, X-Telegram-Bot-Api-Secret-Token',
+  'Access-Control-Max-Age': '86400',
+};
 
-    // 1. Handle CORS Preflight
-    if (request.method === 'OPTIONS') {
-      return new Response(null, {
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-          'Access-Control-Allow-Headers': 'Range, Content-Type, Accept',
-          'Access-Control-Max-Age': '86400',
-        },
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...CORS_HEADERS,
+    },
+  });
+}
+
+function normalizeChannel(raw) {
+  const clean = String(raw || 'abdulham').trim().replace(/^@/, '');
+  return clean || 'abdulham';
+}
+
+function isActiveMember(member) {
+  if (!member || !member.status) return false;
+  if (member.status === 'member' || member.status === 'administrator' || member.status === 'creator') {
+    return true;
+  }
+  if (member.status === 'restricted' && member.is_member === true) {
+    return true;
+  }
+  return false;
+}
+
+async function tgCall(botToken, method, payload = {}) {
+  const res = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return res.json();
+}
+
+async function checkMembership(botToken, channelUsername, userId) {
+  const chatId = `@${channelUsername}`;
+  const url = `https://api.telegram.org/bot${botToken}/getChatMember?chat_id=${encodeURIComponent(chatId)}&user_id=${encodeURIComponent(userId)}`;
+  const res = await fetch(url);
+  const data = await res.json();
+  if (!data.ok) {
+    return { ok: false, member: false, status: 'error', description: data.description || 'getChatMember failed' };
+  }
+  const member = data.result;
+  return {
+    ok: true,
+    member: isActiveMember(member),
+    status: member?.status || 'unknown',
+  };
+}
+
+function sanitizeCode(raw) {
+  const code = String(raw || '').trim();
+  if (!/^[a-zA-Z0-9_-]{4,64}$/.test(code)) return '';
+  return code;
+}
+
+async function handleVerifyCheckAndReply({ botToken, channelUsername, env, user, code, chatId, callbackQueryId = null }) {
+  const check = await checkMembership(botToken, channelUsername, user.id);
+
+  if (!check.ok) {
+    const errText =
+      `⚠️ ማረጋገጥ አልተቻለም።\nPlease make sure @${env.BOT_USERNAME || 'UmmahTechEthiopiaBot'} is an admin in @${channelUsername}.`;
+    if (callbackQueryId) {
+      await tgCall(botToken, 'answerCallbackQuery', {
+        callback_query_id: callbackQueryId,
+        text: 'Verification unavailable right now.',
+        show_alert: true,
+      });
+    }
+    await tgCall(botToken, 'sendMessage', { chat_id: chatId, text: errText });
+    return;
+  }
+
+  if (check.member) {
+    const record = {
+      verified: true,
+      member: true,
+      status: check.status,
+      userId: user.id,
+      username: user.username || null,
+      firstName: user.first_name || null,
+      channel: `@${channelUsername}`,
+      verifiedAt: new Date().toISOString(),
+    };
+
+    if (env.VERIFY_KV && code) {
+      await env.VERIFY_KV.put(`code_${code}`, JSON.stringify(record), { expirationTtl: 86400 });
+    }
+    if (env.VERIFY_KV) {
+      await env.VERIFY_KV.put(`user_${user.id}`, JSON.stringify(record), { expirationTtl: 86400 });
+    }
+
+    if (callbackQueryId) {
+      await tgCall(botToken, 'answerCallbackQuery', {
+        callback_query_id: callbackQueryId,
+        text: '✅ Verified! Return to the app.',
+        show_alert: false,
       });
     }
 
-    // Health check endpoint
-    if (url.pathname === '/' || url.pathname === '/health') {
-      return new Response(
-        JSON.stringify({
-          status: 'ok',
-          service: 'Telegram Audio Stream Proxy',
-          channel: '@abdulham',
-          uptime: 'active',
-          supported_endpoints: ['/stream?msg_id=<id>', '/stream/:msg_id'],
-        }),
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            'Access-Control-Allow-Origin': '*',
-          },
-        }
-      );
+    await tgCall(botToken, 'sendMessage', {
+      chat_id: chatId,
+      text:
+        `✅ ማረጋገጫው ተሳክቷል!\n` +
+        `✅ تم التحقق بنجاح!\n` +
+        `✅ Verified! You are a member of @${channelUsername}.\n\n` +
+        `አሁን ወደ መተግበሪያው ተመልሰው መጠቀም ይችላሉ።\n` +
+        `Please return to the SeHletmo app and tap "Verify Membership".`,
+    });
+    return;
+  }
+
+  if (callbackQueryId) {
+    await tgCall(botToken, 'answerCallbackQuery', {
+      callback_query_id: callbackQueryId,
+      text: `Please join @${channelUsername} first!`,
+      show_alert: true,
+    });
+  }
+
+  const buttons = [
+    [{ text: `📢 Join @${channelUsername}`, url: `https://t.me/${channelUsername}` }],
+  ];
+  if (code) {
+    buttons.push([{ text: '✅ Joined — Check Again', callback_data: `recheck:${code}` }]);
+  }
+
+  await tgCall(botToken, 'sendMessage', {
+    chat_id: chatId,
+    text:
+      `⚠️ እስካሁን ይፋዊውን ቻናል (@${channelUsername}) አልተቀላቀሉም።\n` +
+      `⚠️ لم تنضم بعد إلى القناة الرسمية (@${channelUsername}).\n` +
+      `⚠️ You have not joined @${channelUsername} yet.\n\n` +
+      `1️⃣ Tap "Join @${channelUsername}" below\n` +
+      `2️⃣ Then tap "Joined — Check Again"`,
+    reply_markup: { inline_keyboard: buttons },
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const channelUsername = normalizeChannel(env.CHANNEL_USERNAME);
+    const verifyChannelUsername = normalizeChannel(env.VERIFY_CHANNEL_USERNAME || 'UmmahTechEthiopia');
+    const botUsername = String(env.BOT_USERNAME || 'UmmahTechEthiopiaBot').replace(/^@/, '');
+    const botToken = env.BOT_TOKEN;
+
+    // 1. CORS Preflight
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { headers: CORS_HEADERS });
     }
 
-    // Extract message ID
+    // 2. Health check endpoint
+    if (url.pathname === '/' || url.pathname === '/health') {
+      return jsonResponse({
+        status: 'ok',
+        service: 'SeHletmo Telegram Stream & Verification Worker',
+        streamChannel: `@${channelUsername}`,
+        verifyChannel: `@${verifyChannelUsername}`,
+        bot: `@${botUsername}`,
+        botConfigured: Boolean(botToken),
+        kvConfigured: Boolean(env.VERIFY_KV),
+        endpoints: [
+          '/webhook (POST - Telegram Bot webhook)',
+          '/verify-status?code=<code> (GET)',
+          '/verify-member?user_id=<id> (GET)',
+          '/stream?msg_id=<id> (GET)',
+        ],
+      });
+    }
+
+    // 3. Telegram Bot Webhook endpoint (@UmmahTechEthiopiaBot)
+    if (url.pathname === '/webhook' && request.method === 'POST') {
+      if (!botToken) {
+        return jsonResponse({ ok: false, error: 'BOT_TOKEN secret not configured' }, 500);
+      }
+
+      if (env.WEBHOOK_SECRET) {
+        const incomingSecret = request.headers.get('X-Telegram-Bot-Api-Secret-Token');
+        if (incomingSecret !== env.WEBHOOK_SECRET) {
+          return jsonResponse({ ok: false, error: 'Unauthorized webhook secret' }, 401);
+        }
+      }
+
+      try {
+        const update = await request.json();
+
+        // /start <code>
+        if (update.message && update.message.from && update.message.text) {
+          const text = String(update.message.text).trim();
+          const chatId = update.message.chat.id;
+          const user = update.message.from;
+
+          if (text.startsWith('/start')) {
+            const parts = text.split(/\s+/);
+            const code = sanitizeCode(parts[1] || '');
+            await handleVerifyCheckAndReply({
+              botToken,
+              channelUsername: verifyChannelUsername,
+              env,
+              user,
+              code,
+              chatId,
+            });
+          } else {
+            await tgCall(botToken, 'sendMessage', {
+              chat_id: chatId,
+              text:
+                `እንኳን በደህና መጡ!\n` +
+                `To verify membership in @${verifyChannelUsername}, open the SeHletmo app and tap "Verify with @${botUsername}".`,
+              reply_markup: {
+                inline_keyboard: [
+                  [{ text: `📢 Join @${verifyChannelUsername}`, url: `https://t.me/${verifyChannelUsername}` }],
+                ],
+              },
+            });
+          }
+        }
+
+        // Inline button: recheck:<code>
+        if (update.callback_query && update.callback_query.from) {
+          const cq = update.callback_query;
+          const data = String(cq.data || '');
+          if (data.startsWith('recheck:')) {
+            const code = sanitizeCode(data.slice('recheck:'.length));
+            await handleVerifyCheckAndReply({
+              botToken,
+              channelUsername: verifyChannelUsername,
+              env,
+              user: cq.from,
+              code,
+              chatId: cq.message?.chat?.id || cq.from.id,
+              callbackQueryId: cq.id,
+            });
+          }
+        }
+
+        return jsonResponse({ ok: true });
+      } catch (err) {
+        console.error('Webhook error:', err);
+        return jsonResponse({ ok: false, error: String(err) }, 200);
+      }
+    }
+
+    // 4. App Polling Endpoint: GET /verify-status?code=<code>
+    if (url.pathname === '/verify-status') {
+      const code = sanitizeCode(url.searchParams.get('code'));
+      if (!code) {
+        return jsonResponse({ ok: false, verified: false, error: 'Invalid or missing code' }, 400);
+      }
+      if (!env.VERIFY_KV) {
+        return jsonResponse({ ok: false, verified: false, error: 'VERIFY_KV binding not configured' }, 500);
+      }
+      const raw = await env.VERIFY_KV.get(`code_${code}`);
+      if (!raw) {
+        return jsonResponse({ ok: true, verified: false, member: false, channel: `@${verifyChannelUsername}` });
+      }
+      const parsed = JSON.parse(raw);
+
+      // Re-verify live against Telegram if we have BOT_TOKEN and userId so unsubscribers are caught
+      if (botToken && parsed.userId) {
+        const live = await checkMembership(botToken, verifyChannelUsername, parsed.userId);
+        if (live.ok) {
+          return jsonResponse({
+            ok: true,
+            verified: live.member,
+            member: live.member,
+            status: live.status,
+            userId: parsed.userId,
+            username: parsed.username || null,
+            channel: `@${verifyChannelUsername}`,
+            verifiedAt: parsed.verifiedAt || null,
+          });
+        }
+      }
+
+      return jsonResponse({ ok: true, ...parsed });
+    }
+
+    // 5. Direct Member Check Endpoint: GET /verify-member?user_id=<id>
+    if (url.pathname === '/verify-member') {
+      const userId = String(url.searchParams.get('user_id') || '').trim();
+      if (!/^\d+$/.test(userId)) {
+        return jsonResponse({ ok: false, verified: false, error: 'Invalid numeric user_id' }, 400);
+      }
+      if (!botToken) {
+        return jsonResponse({ ok: false, verified: false, error: 'BOT_TOKEN secret not configured' }, 500);
+      }
+      const live = await checkMembership(botToken, verifyChannelUsername, userId);
+      return jsonResponse({
+        ok: live.ok,
+        verified: live.member,
+        member: live.member,
+        status: live.status,
+        channel: `@${verifyChannelUsername}`,
+        description: live.description,
+      });
+    }
+
+    // 6. Existing Audio Stream Proxy Endpoint
     let msgId = url.searchParams.get('msg_id') || url.searchParams.get('id');
     if (!msgId && url.pathname.startsWith('/stream/')) {
       msgId = url.pathname.replace('/stream/', '').trim();
     }
 
     if (!msgId) {
-      return new Response(
-        JSON.stringify({
+      return jsonResponse(
+        {
           error: 'Missing msg_id query parameter or path.',
           example: '/stream?msg_id=850',
-        }),
-        {
-          status: 400,
-          headers: {
-            'Content-Type': 'application/json',
-            'Access-Control-Allow-Origin': '*',
-          },
-        }
+        },
+        400
       );
     }
 
-    const channelUsername = env.CHANNEL_USERNAME || 'abdulham';
-    const botToken = env.BOT_TOKEN;
-
-    // 2. If BOT_TOKEN is provided in Cloudflare Worker Environment
     if (botToken) {
       try {
-        // Forward/Copy message to resolve file_id if mapped
-        // Or fetch file_id from Cloudflare KV / mapping cache
-        const fileId = await resolveFileId(msgId, channelUsername, botToken, env);
-
+        const fileId = await resolveFileId(msgId, env);
         if (fileId) {
           const fileInfoRes = await fetch(
             `https://api.telegram.org/bot${botToken}/getFile?file_id=${fileId}`
           );
           const fileInfo = await fileInfoRes.json();
 
-          if (fileInfo.ok && fileInfo.result && fileInfo.result.file_path) {
+          if (fileInfo.ok && fileInfo.result?.file_path) {
             const telegramDownloadUrl = `https://api.telegram.org/file/bot${botToken}/${fileInfo.result.file_path}`;
-
-            // Proxy with Range support for audio seeking
             const rangeHeader = request.headers.get('Range');
-            const fetchHeaders = {};
-            if (rangeHeader) {
-              fetchHeaders['Range'] = rangeHeader;
-            }
-
             const streamRes = await fetch(telegramDownloadUrl, {
-              headers: fetchHeaders,
+              headers: rangeHeader ? { Range: rangeHeader } : {},
             });
 
             const responseHeaders = new Headers(streamRes.headers);
@@ -109,38 +365,20 @@ export default {
       }
     }
 
-    // 3. Smart Web Fallback Stream / Redirect
-    // If bot token is not configured or file exceeds limit, redirect to direct Telegram client stream
     const directTelegramWebUrl = `https://t.me/${channelUsername}/${msgId}`;
-
-    // If client requested JSON metadata
     if (request.headers.get('Accept')?.includes('application/json')) {
-      return new Response(
-        JSON.stringify({
-          msg_id: msgId,
-          channel: channelUsername,
-          telegram_url: directTelegramWebUrl,
-          stream_mode: 'direct_telegram',
-        }),
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            'Access-Control-Allow-Origin': '*',
-          },
-        }
-      );
+      return jsonResponse({
+        msg_id: msgId,
+        channel: channelUsername,
+        telegram_url: directTelegramWebUrl,
+        stream_mode: 'direct_telegram',
+      });
     }
-
-    // Redirect audio player to public Telegram resource
     return Response.redirect(directTelegramWebUrl, 302);
   },
 };
 
-/**
- * Resolves file_id from message ID
- */
-async function resolveFileId(msgId, channel, token, env) {
-  // Check Cloudflare KV cache first if available
+async function resolveFileId(msgId, env) {
   if (env.AUDIO_MAP) {
     const cached = await env.AUDIO_MAP.get(`msg_${msgId}`);
     if (cached) return cached;

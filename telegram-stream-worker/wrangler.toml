@@ -4,10 +4,21 @@ compatibility_date = "2024-01-01"
 
 [vars]
 CHANNEL_USERNAME = "abdulham"
-# Optional: add your Bot Token from @BotFather for direct Bot API streaming
-# BOT_TOKEN = "your_bot_token_here"
+VERIFY_CHANNEL_USERNAME = "UmmahTechEthiopia"
+BOT_USERNAME = "UmmahTechEthiopiaBot"
 
-# Optional Cloudflare KV namespace for caching message-to-file_id mappings
+# Secrets (DO NOT commit to git! Set via Cloudflare Dashboard or wrangler):
+#   npx wrangler secret put BOT_TOKEN
+#   npx wrangler secret put WEBHOOK_SECRET
+
+# Required Cloudflare KV namespace for @UmmahTechEthiopiaBot verification codes:
+#   npx wrangler kv namespace create VERIFY_KV
+# Then uncomment and paste your returned KV namespace ID below:
+# [[kv_namespaces]]
+# binding = "VERIFY_KV"
+# id = "your_verify_kv_namespace_id"
+
+# Optional Cloudflare KV namespace for caching message-to-file_id audio mappings:
 # [[kv_namespaces]]
 # binding = "AUDIO_MAP"
 # id = "your_kv_namespace_id"

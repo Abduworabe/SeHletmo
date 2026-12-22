@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   AppState,
   Linking,
@@ -12,7 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
-import { SHEIKH_INFO } from '../data/initialCatalog';
+import { getVerifyConfig, refreshRemoteMediaConfig } from '../config/streamConfig';
 import {
   FloatingIslamicSparkles,
   IslamicMosaicRibbon,
@@ -20,65 +21,82 @@ import {
   RubAlHizbStar,
 } from './IslamicGeometricArt';
 
-const TELEGRAM_HANDLE = SHEIKH_INFO?.telegram_channel || '@abdulham';
-const TELEGRAM_DOMAIN = TELEGRAM_HANDLE.replace(/^@/, '');
-const TELEGRAM_WEB_URL = SHEIKH_INFO?.telegram_url || `https://t.me/${TELEGRAM_DOMAIN}`;
-const TELEGRAM_APP_URL = `tg://resolve?domain=${TELEGRAM_DOMAIN}`;
-
 const COPY = {
   am: {
     badge: 'ግዴታ የሆነ እርምጃ • REQUIRED',
-    title: 'ይፋዊውን የቴሌግራም ቻናል ይቀላቀሉ',
-    subtitle:
-      'መተግበሪያውን ለመጠቀምና አዳዲስ ደርሶች፣ ኹጥባዎች፣ ፈታዋዎችና ኪታቦች እንዲደርስዎ መጀመሪያ የሸይኽ ዐብዱልሐሚድ አል–ለተሚይን ይፋዊ ቻናል (@abdulham) ይቀላቀሉ።',
-    step1Title: '1. የቴሌግራም ቻናሉን ይክፈቱና Join ይበሉ',
+    title: 'የአዘጋጁን ቴሌግራም ቻናል ይቀላቀሉ',
+    subtitle: (ch, bot) =>
+      `መተግበሪያውን ለመጠቀም መጀመሪያ የአዘጋጁን ቻናል (@${ch}) ይቀላቀሉና በ @${bot} ያረጋግጡ።`,
+    step1Title: (ch) => `1. @${ch} ን ይክፈቱና Join ይበሉ`,
     step1Done: 'ቻናሉ ተከፍቷል — Join ማለትዎን ያረጋግጡ',
-    step2Title: '2. ወደ መተግበሪያው ተመልሰው ያረጋግጡ',
-    joinBtn: 'ይፋዊ ቻናሉን ተቀላቀል (@abdulham)',
-    reopenBtn: 'ቻናሉን እንደገና ክፈት (@abdulham)',
-    waitingHint: 'መጀመሪያ ከላይ ያለውን «ተቀላቀል» ቁልፍ በመጫን @abdulham ን ይቀላቀሉ።',
-    confirmBtn: 'ተቀላቅያለሁ — ወደ መተግበሪያው ግባ ✓',
-    confirmLocked: 'በመጀመሪያ @abdulham ን ይክፈቱ',
-    offlineNote: 'ኢንተርኔት አልተገኘም። እባክዎ ቴሌግራምን ለመክፈት ኢንተርኔት ያብሩ።',
-    verifyNote: 'አንዴ Join ካሉ በኋላ ይህ መልዕክት ድጋሚ አይመጣም።',
+    step2Title: (bot) => `2. በ @${bot} ላይ Start ብለው ያረጋግጡ`,
+    step2Done: 'ማረጋገጫ ዝግጁ ነው — ወደ መተግበሪያው ይግቡ',
+    joinBtn: (ch) => `1. ቻናሉን ተቀላቀል (@${ch})`,
+    botBtn: (bot) => `2. በ @${bot} አረጋግጥ`,
+    checking: 'በማረጋገጥ ላይ...',
+    verifyBtnStrict: 'ማረጋገጫውን ፈትሽ — ግባ ✓',
+    verifyBtnFallback: 'ተቀላቅያለሁ — ወደ መተግበሪያው ግባ ✓',
+    verifyLocked: (ch) => `በመጀመሪያ @${ch} ን ይክፈቱ`,
+    notJoinedErr: (ch, bot) =>
+      `እስካሁን አልተረጋገጠም። @${ch} ን Join ብለው በ @${bot} ላይ Start ይጫኑና ድጋሚ ይሞክሩ።`,
+    networkErr: 'ከማረጋገጫ ሰርቨር ጋር መገናኘት አልተቻለም። ኢንተርኔትዎን ያረጋግጡ።',
+    offlineNote: 'ኢንተርኔት አልተገኘም። እባክዎ ኢንተርኔት ያብሩ።',
+    waitingHint: (ch, bot) =>
+      `መጀመሪያ @${ch} ን Join ይበሉ፣ ከዚያ በ @${bot} Start ብለው ይመለሱ።`,
+    verifyNote: 'አንዴ ከተረጋገጠ በኋላ ይህ መልዕክት ድጋሚ አይመጣም።',
   },
   ar: {
     badge: 'خطوة مطلوبة • REQUIRED',
-    title: 'انضم إلى القناة الرسمية على تيليجرام',
-    subtitle:
-      'للمتابعة واستخدام التطبيق والوصول إلى جميع الدروس والخطب والفتاوى والكتب، يرجى الانضمام أولاً إلى القناة الرسمية للشيخ عبد الحميد اللتمي (@abdulham).',
-    step1Title: '١. افتح القناة واضغط انضمام (Join)',
+    title: 'انضم إلى قناة المطور على تيليجرام',
+    subtitle: (ch, bot) =>
+      `لاستخدام التطبيق، يرجى الانضمام أولاً إلى قناة المطور (@${ch}) ثم التحقق عبر البوت @${bot}.`,
+    step1Title: (ch) => `١. افتح @${ch} واضغط انضمام (Join)`,
     step1Done: 'تم فتح القناة — تأكد من الضغط على انضمام (Join)',
-    step2Title: '٢. عُد إلى التطبيق وأكد انضمامك',
-    joinBtn: 'انضم إلى القناة الرسمية (@abdulham)',
-    reopenBtn: 'افتح القناة مرة أخرى (@abdulham)',
-    waitingHint: 'يرجى الضغط على زر الانضمام أعلاه أولاً لفتح @abdulham.',
-    confirmBtn: 'لقد انضممت — دخول إلى التطبيق ✓',
-    confirmLocked: 'افتح @abdulham أولاً للمتابعة',
-    offlineNote: 'لا يوجد اتصال بالإنترنت. يرجى الاتصال لفتح تيليجرام.',
-    verifyNote: 'بعد الانضمام وتأكيد ذلك لن تظهر هذه الرسالة مرة أخرى.',
+    step2Title: (bot) => `٢. اضغط Start في @${bot} للتحقق`,
+    step2Done: 'جاهز للتحقق — أدخل التطبيق الآن',
+    joinBtn: (ch) => `١. انضم إلى القناة (@${ch})`,
+    botBtn: (bot) => `٢. التحقق عبر @${bot}`,
+    checking: 'جاري التحقق...',
+    verifyBtnStrict: 'تحقق من الانضمام — دخول ✓',
+    verifyBtnFallback: 'لقد انضممت — دخول إلى التطبيق ✓',
+    verifyLocked: (ch) => `افتح @${ch} أولاً`,
+    notJoinedErr: (ch, bot) =>
+      `لم يتم التحقق بعد. تأكد من الانضمام إلى @${ch} ثم الضغط على Start في @${bot}.`,
+    networkErr: 'تعذر الاتصال بخادم التحقق. تحقق من الإنترنت وحاول مجدداً.',
+    offlineNote: 'لا يوجد اتصال بالإنترنت. يرجى الاتصال للمتابعة.',
+    waitingHint: (ch, bot) =>
+      `انضم إلى @${ch} أولاً، ثم افتح @${bot} واضغط Start للتحقق.`,
+    verifyNote: 'بعد التحقق لن تظهر هذه الرسالة مرة أخرى.',
   },
   en: {
     badge: 'REQUIRED STEP',
-    title: 'Join the Official Telegram Channel',
-    subtitle:
-      'To use the app and stay updated with all new lessons, Friday Khutbahs, fatwas, and PDFs, please join Shaykh Abdulhamid Al-Latamiyy’s official channel (@abdulham) first.',
-    step1Title: '1. Open @abdulham in Telegram & tap Join',
+    title: 'Join & Verify Developer Channel',
+    subtitle: (ch, bot) =>
+      `To unlock and use the app, please join the developer channel (@${ch}) and verify your membership via @${bot}.`,
+    step1Title: (ch) => `1. Open @${ch} & tap Join`,
     step1Done: 'Channel opened — make sure you tapped Join',
-    step2Title: '2. Return here & confirm to unlock the app',
-    joinBtn: 'Join Official Channel (@abdulham)',
-    reopenBtn: 'Open Channel Again (@abdulham)',
-    waitingHint: 'Tap the button above first to open and join @abdulham.',
-    confirmBtn: 'I Have Joined — Enter App ✓',
-    confirmLocked: 'Open @abdulham first to unlock',
-    offlineNote: 'You appear to be offline. Connect to the internet to open Telegram.',
-    verifyNote: 'Once confirmed, this gate will not appear again.',
+    step2Title: (bot) => `2. Tap Start in @${bot} to verify`,
+    step2Done: 'Ready to verify membership',
+    joinBtn: (ch) => `1. Join Channel (@${ch})`,
+    botBtn: (bot) => `2. Verify via @${bot}`,
+    checking: 'Verifying membership...',
+    verifyBtnStrict: 'Check Verification — Enter App ✓',
+    verifyBtnFallback: 'I Have Joined — Enter App ✓',
+    verifyLocked: (ch) => `Open @${ch} first to unlock`,
+    notJoinedErr: (ch, bot) =>
+      `Not verified yet. Make sure you joined @${ch} and tapped Start in @${bot}, then try again.`,
+    networkErr: 'Could not reach the verification server. Check your connection and retry.',
+    offlineNote: 'You appear to be offline. Connect to the internet to verify.',
+    waitingHint: (ch, bot) =>
+      `Join @${ch} first, then tap Start in @${bot} and return here.`,
+    verifyNote: 'Once verified, this gate will not appear again.',
   },
 };
 
 export const TelegramJoinGateModal = () => {
   const {
     hasJoinedTelegramChannel,
+    telegramVerifyCode,
     markTelegramChannelJoined,
     hasCompletedOnboarding,
     hasSeenWelcomeSplash,
@@ -89,9 +107,14 @@ export const TelegramJoinGateModal = () => {
     theme,
   } = useApp();
 
+  const [verifyCfg, setVerifyCfg] = useState(() => getVerifyConfig());
   const [hasOpenedChannel, setHasOpenedChannel] = useState(false);
-  const [canConfirmJoin, setCanConfirmJoin] = useState(false);
+  const [hasOpenedBot, setHasOpenedBot] = useState(false);
+  const [canConfirmFallback, setCanConfirmFallback] = useState(false);
+  const [isChecking, setIsChecking] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [offlineWarning, setOfflineWarning] = useState(false);
+
   const [fadeAnim] = useState(() => new Animated.Value(0));
   const [slideAnim] = useState(() => new Animated.Value(20));
   const [btnPulse] = useState(() => new Animated.Value(1));
@@ -104,6 +127,30 @@ export const TelegramJoinGateModal = () => {
     hasCompletedOnboarding &&
     hasSeenWelcomeSplash &&
     !appUpdateInfo?.isForced;
+
+  const verifyWorkerUrl = verifyCfg?.verifyWorkerUrl || '';
+  const isStrictMode = Boolean(verifyWorkerUrl);
+  const channelUsername = verifyCfg?.verifyChannelUsername || 'UmmahTechEthiopia';
+  const botUsername = verifyCfg?.verifyBotUsername || 'UmmahTechEthiopiaBot';
+  const channelWebUrl = `https://t.me/${channelUsername}`;
+  const channelAppUrl = `tg://resolve?domain=${channelUsername}`;
+
+  // Refresh live media_config.json so verifyWorkerUrl activates immediately once deployed
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    refreshRemoteMediaConfig(4500).then((res) => {
+      if (cancelled || !res) return;
+      setVerifyCfg({
+        verifyWorkerUrl: res.verifyWorkerUrl || '',
+        verifyChannelUsername: res.verifyChannelUsername || 'UmmahTechEthiopia',
+        verifyBotUsername: res.verifyBotUsername || 'UmmahTechEthiopiaBot',
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [visible]);
 
   useEffect(() => {
     if (!visible) return;
@@ -127,56 +174,102 @@ export const TelegramJoinGateModal = () => {
     };
   }, [visible, fadeAnim, slideAnim, btnPulse]);
 
-  // Unlock the confirmation button when the user returns from Telegram/browser
+  const checkServerVerification = useCallback(
+    async (silentIfPending = false) => {
+      if (!verifyWorkerUrl) return false;
+      setIsChecking(true);
+      setErrorMsg('');
+      try {
+        const checkUrl = `${verifyWorkerUrl}/verify-status?code=${encodeURIComponent(
+          telegramVerifyCode
+        )}&t=${Date.now()}`;
+        const res = await fetch(checkUrl, { method: 'GET' });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.verified === true) {
+          markTelegramChannelJoined(data.userId || null);
+          return true;
+        }
+        if (!silentIfPending) {
+          const copy = COPY[language] || COPY.am;
+          setErrorMsg(copy.notJoinedErr(channelUsername, botUsername));
+        }
+        return false;
+      } catch {
+        if (!silentIfPending) {
+          const copy = COPY[language] || COPY.am;
+          setErrorMsg(copy.networkErr);
+        }
+        return false;
+      } finally {
+        setIsChecking(false);
+      }
+    },
+    [verifyWorkerUrl, telegramVerifyCode, markTelegramChannelJoined, language, channelUsername, botUsername]
+  );
+
+  // Auto-check server or unlock fallback button when returning from Telegram
   useEffect(() => {
     if (!visible) return;
     const sub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active' && awaitingReturnRef.current) {
         awaitingReturnRef.current = false;
-        setCanConfirmJoin(true);
+        setCanConfirmFallback(true);
+        if (isStrictMode && hasOpenedBot) {
+          checkServerVerification(false);
+        }
       }
     });
     return () => sub.remove();
-  }, [visible]);
+  }, [visible, isStrictMode, hasOpenedBot, checkServerVerification]);
 
   if (!visible) return null;
 
   const isDark = theme === 'dark';
   const copy = COPY[language] || COPY.am;
 
-  const handleOpenTelegram = async () => {
-    if (isOffline) {
-      setOfflineWarning(true);
-    } else {
-      setOfflineWarning(false);
-    }
-
-    setHasOpenedChannel(true);
+  const openTelegramUrl = async (appUrl, webUrl) => {
+    setOfflineWarning(Boolean(isOffline));
     awaitingReturnRef.current = true;
-
-    // Fallback unlock after 3.5s in case an in-app browser doesn't background the app
-    if (fallbackTimerRef.current) clearTimeout(fallbackTimerRef.current);
-    fallbackTimerRef.current = setTimeout(() => {
-      setCanConfirmJoin(true);
-    }, 3500);
-
     try {
-      const canOpenTg = await Linking.canOpenURL(TELEGRAM_APP_URL);
-      if (canOpenTg) {
-        await Linking.openURL(TELEGRAM_APP_URL);
+      const canOpen = await Linking.canOpenURL(appUrl);
+      if (canOpen) {
+        await Linking.openURL(appUrl);
         return;
       }
     } catch {
       // Fallback to HTTPS Telegram link
     }
-
-    Linking.openURL(TELEGRAM_WEB_URL).catch(() => {});
+    Linking.openURL(webUrl).catch(() => {});
   };
 
-  const handleConfirmJoined = () => {
-    if (!canConfirmJoin) return;
+  const handleOpenChannel = async () => {
+    setHasOpenedChannel(true);
+    setErrorMsg('');
+    if (fallbackTimerRef.current) clearTimeout(fallbackTimerRef.current);
+    fallbackTimerRef.current = setTimeout(() => {
+      setCanConfirmFallback(true);
+    }, 3500);
+    await openTelegramUrl(channelAppUrl, channelWebUrl);
+  };
+
+  const handleOpenBot = async () => {
+    setHasOpenedBot(true);
+    setErrorMsg('');
+    const botAppUrl = `tg://resolve?domain=${botUsername}&start=${encodeURIComponent(telegramVerifyCode)}`;
+    const botWebUrl = `https://t.me/${botUsername}?start=${encodeURIComponent(telegramVerifyCode)}`;
+    await openTelegramUrl(botAppUrl, botWebUrl);
+  };
+
+  const handleConfirmPressed = async () => {
+    if (isStrictMode) {
+      await checkServerVerification(false);
+      return;
+    }
+    if (!canConfirmFallback) return;
     markTelegramChannelJoined();
   };
+
+  const confirmEnabled = isStrictMode ? hasOpenedBot && !isChecking : canConfirmFallback;
 
   return (
     <Modal visible={visible} animationType="fade" transparent={false} onRequestClose={() => {}}>
@@ -190,39 +283,34 @@ export const TelegramJoinGateModal = () => {
         <FloatingIslamicSparkles />
 
         <Animated.View
-          style={[
-            styles.cardWrap,
-            { opacity: fadeAnim, transform: [{ translateY: slideAnim }] },
-          ]}
+          style={[styles.cardWrap, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}
         >
           <View style={[styles.card, isDark && styles.cardDark]}>
             <IslamicMosaicRibbon height={3} style={styles.cardTopRibbon} />
 
-            {/* Required badge */}
             <View style={styles.requiredBadge}>
               <Ionicons name="shield-checkmark" size={13} color="#FDE68A" />
               <Text style={styles.requiredBadgeText}>{copy.badge}</Text>
             </View>
 
-            {/* Animated Telegram emblem over Islamic geometric star */}
             <View style={styles.emblemStage}>
               <RubAlHizbStar
-                size={128}
+                size={122}
                 primaryColor="#38BDF8"
                 secondaryColor="#2DD4BF"
                 opacity={0.42}
                 speedMs={24000}
                 style={{ position: 'absolute' }}
               />
-              <PulsingHaloRing size={92} color="#0EA5E9" duration={2200}>
+              <PulsingHaloRing size={86} color="#0EA5E9" duration={2200}>
                 <View style={styles.tgCircle}>
-                  <Ionicons name="paper-plane" size={38} color="#FFFFFF" />
+                  <Ionicons name="paper-plane" size={34} color="#FFFFFF" />
                 </View>
               </PulsingHaloRing>
             </View>
 
             <Text style={[styles.handleText, isDark && { color: '#7DD3FC' }]}>
-              {TELEGRAM_HANDLE} • {SHEIKH_INFO?.subscribers || '27,343+'}
+              @{channelUsername} • @{botUsername}
             </Text>
 
             <Text style={[styles.title, isDark && styles.textLight, isRTL && styles.rtlText]}>
@@ -230,7 +318,7 @@ export const TelegramJoinGateModal = () => {
             </Text>
 
             <Text style={[styles.subtitle, isDark && styles.subtextDark, isRTL && styles.rtlText]}>
-              {copy.subtitle}
+              {copy.subtitle(channelUsername, botUsername)}
             </Text>
 
             {/* 2-Step Guided Checklist */}
@@ -256,7 +344,7 @@ export const TelegramJoinGateModal = () => {
                     hasOpenedChannel && { color: isDark ? '#6EE7B7' : '#047857' },
                   ]}
                 >
-                  {hasOpenedChannel ? copy.step1Done : copy.step1Title}
+                  {hasOpenedChannel ? copy.step1Done : copy.step1Title(channelUsername)}
                 </Text>
               </View>
 
@@ -266,13 +354,13 @@ export const TelegramJoinGateModal = () => {
                 <View
                   style={[
                     styles.stepIcon,
-                    canConfirmJoin ? styles.stepIconReady : styles.stepIconMuted,
+                    hasOpenedBot ? styles.stepIconReady : styles.stepIconMuted,
                   ]}
                 >
                   <Ionicons
-                    name={canConfirmJoin ? 'lock-open-outline' : 'lock-closed-outline'}
+                    name={hasOpenedBot ? 'shield-checkmark-outline' : 'lock-closed-outline'}
                     size={14}
-                    color={canConfirmJoin ? '#FFFFFF' : '#94A3B8'}
+                    color={hasOpenedBot ? '#FFFFFF' : '#94A3B8'}
                   />
                 </View>
                 <Text
@@ -280,10 +368,10 @@ export const TelegramJoinGateModal = () => {
                     styles.stepText,
                     isDark && styles.subtextDark,
                     isRTL && styles.rtlText,
-                    canConfirmJoin && { color: isDark ? '#FDE68A' : '#0F766E', fontWeight: '800' },
+                    hasOpenedBot && { color: isDark ? '#FDE68A' : '#0F766E', fontWeight: '800' },
                   ]}
                 >
-                  {copy.step2Title}
+                  {hasOpenedBot ? copy.step2Done : copy.step2Title(botUsername)}
                 </Text>
               </View>
             </View>
@@ -295,55 +383,82 @@ export const TelegramJoinGateModal = () => {
               </View>
             )}
 
-            {/* Step 1 Action: Open Official Telegram Channel */}
+            {Boolean(errorMsg) && (
+              <View style={styles.errorBanner}>
+                <Ionicons name="alert-circle-outline" size={15} color="#E11D48" />
+                <Text style={styles.errorBannerText}>{errorMsg}</Text>
+              </View>
+            )}
+
+            {/* Step 1: Join Official Channel */}
             <Animated.View
-              style={[
-                styles.fullWidth,
-                !hasOpenedChannel && { transform: [{ scale: btnPulse }] },
-              ]}
+              style={[styles.fullWidth, !hasOpenedChannel && { transform: [{ scale: btnPulse }] }]}
             >
               <TouchableOpacity
                 style={styles.joinBtn}
                 activeOpacity={0.85}
-                onPress={handleOpenTelegram}
+                onPress={handleOpenChannel}
               >
-                <Ionicons name="paper-plane" size={19} color="#FFFFFF" />
-                <Text style={styles.joinBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
-                  {hasOpenedChannel ? copy.reopenBtn : copy.joinBtn}
+                <Ionicons name="paper-plane" size={18} color="#FFFFFF" />
+                <Text style={styles.joinBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  {copy.joinBtn(channelUsername)}
                 </Text>
               </TouchableOpacity>
             </Animated.View>
 
-            {/* Step 2 Action: Locked Confirmation Button */}
+            {/* Step 2: Verify with @UmmahTechEthiopiaBot */}
+            <TouchableOpacity
+              style={[styles.botBtn, !hasOpenedChannel && styles.botBtnSoft]}
+              activeOpacity={0.85}
+              onPress={handleOpenBot}
+            >
+              <Ionicons name="shield-checkmark" size={17} color="#FFFFFF" />
+              <Text style={styles.botBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                {copy.botBtn(botUsername)}
+              </Text>
+            </TouchableOpacity>
+
+            {/* Final Action: Check Verification / Enter App */}
             <TouchableOpacity
               style={[
                 styles.confirmBtn,
-                canConfirmJoin ? styles.confirmBtnEnabled : isDark ? styles.confirmBtnDisabledDark : styles.confirmBtnDisabled,
+                confirmEnabled
+                  ? styles.confirmBtnEnabled
+                  : isDark
+                    ? styles.confirmBtnDisabledDark
+                    : styles.confirmBtnDisabled,
               ]}
-              activeOpacity={canConfirmJoin ? 0.85 : 1}
-              disabled={!canConfirmJoin}
-              onPress={handleConfirmJoined}
+              activeOpacity={confirmEnabled ? 0.85 : 1}
+              disabled={!confirmEnabled}
+              onPress={handleConfirmPressed}
             >
-              <Ionicons
-                name={canConfirmJoin ? 'checkmark-circle' : 'lock-closed'}
-                size={18}
-                color={canConfirmJoin ? '#022C22' : '#94A3B8'}
-              />
+              {isChecking ? (
+                <ActivityIndicator size="small" color="#022C22" />
+              ) : (
+                <Ionicons
+                  name={confirmEnabled ? 'checkmark-circle' : 'lock-closed'}
+                  size={17}
+                  color={confirmEnabled ? '#022C22' : '#94A3B8'}
+                />
+              )}
               <Text
-                style={[
-                  styles.confirmBtnText,
-                  !canConfirmJoin && styles.confirmBtnTextDisabled,
-                ]}
+                style={[styles.confirmBtnText, !confirmEnabled && styles.confirmBtnTextDisabled]}
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                minimumFontScale={0.82}
+                minimumFontScale={0.8}
               >
-                {canConfirmJoin ? copy.confirmBtn : copy.confirmLocked}
+                {isChecking
+                  ? copy.checking
+                  : isStrictMode
+                    ? copy.verifyBtnStrict
+                    : canConfirmFallback
+                      ? copy.verifyBtnFallback
+                      : copy.verifyLocked(channelUsername)}
               </Text>
             </TouchableOpacity>
 
             <Text style={[styles.footerNote, isDark && styles.subtextDark]}>
-              {canConfirmJoin ? copy.verifyNote : copy.waitingHint}
+              {confirmEnabled ? copy.verifyNote : copy.waitingHint(channelUsername, botUsername)}
             </Text>
           </View>
         </Animated.View>
@@ -392,9 +507,9 @@ const styles = StyleSheet.create({
     maxWidth: 420,
     backgroundColor: '#FFFFFF',
     borderRadius: 26,
-    paddingHorizontal: 22,
-    paddingTop: 22,
-    paddingBottom: 20,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 18,
     alignItems: 'center',
     overflow: 'hidden',
     borderWidth: 1.5,
@@ -423,9 +538,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#F59E0B',
     paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: 14,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   requiredBadgeText: {
     fontSize: 10.5,
@@ -434,16 +549,15 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   emblemStage: {
-    width: 128,
-    height: 118,
+    width: 122,
+    height: 106,
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: 2,
   },
   tgCircle: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+    width: 70,
+    height: 70,
+    borderRadius: 35,
     backgroundColor: '#0284C7',
     alignItems: 'center',
     justifyContent: 'center',
@@ -456,24 +570,24 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   handleText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '800',
     color: '#0284C7',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   title: {
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '900',
     color: '#0F172A',
     textAlign: 'center',
-    marginBottom: 6,
+    marginBottom: 5,
   },
   subtitle: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: '#475569',
     textAlign: 'center',
-    lineHeight: 19,
-    marginBottom: 14,
+    lineHeight: 18,
+    marginBottom: 12,
   },
   textLight: {
     color: '#F8FAFC',
@@ -490,11 +604,11 @@ const styles = StyleSheet.create({
   stepsBox: {
     width: '100%',
     backgroundColor: '#F0FDFA',
-    borderRadius: 16,
-    padding: 12,
+    borderRadius: 15,
+    padding: 11,
     borderWidth: 1,
     borderColor: '#CCFBF1',
-    marginBottom: 14,
+    marginBottom: 12,
   },
   stepsBoxDark: {
     backgroundColor: '#132638',
@@ -503,17 +617,17 @@ const styles = StyleSheet.create({
   stepRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
   },
   stepDivider: {
     height: 1,
     backgroundColor: '#CCFBF1',
-    marginVertical: 9,
+    marginVertical: 8,
   },
   stepIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -526,14 +640,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#059669',
   },
   stepIconReady: {
-    backgroundColor: '#D97706',
+    backgroundColor: '#4F46E5',
   },
   stepIconMuted: {
     backgroundColor: 'rgba(148, 163, 184, 0.2)',
   },
   stepText: {
     flex: 1,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '700',
     color: '#0F172A',
   },
@@ -545,16 +659,35 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#FDE68A',
     borderRadius: 11,
-    paddingVertical: 7,
+    paddingVertical: 6,
     paddingHorizontal: 10,
-    marginBottom: 10,
+    marginBottom: 8,
     width: '100%',
   },
   offlineBannerText: {
     flex: 1,
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '700',
     color: '#B45309',
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFF1F2',
+    borderWidth: 1,
+    borderColor: '#FECDD3',
+    borderRadius: 11,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    marginBottom: 9,
+    width: '100%',
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#BE123C',
   },
   fullWidth: {
     width: '100%',
@@ -564,20 +697,45 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 7,
     backgroundColor: '#0284C7',
-    paddingVertical: 13,
-    paddingHorizontal: 16,
-    borderRadius: 15,
-    marginBottom: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    marginBottom: 8,
     shadowColor: '#0284C7',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 5,
+    shadowOpacity: 0.3,
+    shadowRadius: 7,
+    elevation: 4,
   },
   joinBtnText: {
-    fontSize: 14.5,
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+  botBtn: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: '#4F46E5',
+    paddingVertical: 11.5,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    marginBottom: 8,
+    shadowColor: '#4F46E5',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.28,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  botBtnSoft: {
+    opacity: 0.9,
+  },
+  botBtnText: {
+    fontSize: 13.5,
     fontWeight: '900',
     color: '#FFFFFF',
   },
@@ -586,11 +744,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 12.5,
-    paddingHorizontal: 16,
-    borderRadius: 15,
-    marginBottom: 10,
+    gap: 7,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    marginBottom: 8,
   },
   confirmBtnEnabled: {
     backgroundColor: '#FDE68A',
@@ -609,7 +767,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#1E293B',
   },
   confirmBtnText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '900',
     color: '#022C22',
   },
@@ -617,9 +775,9 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
   },
   footerNote: {
-    fontSize: 11,
+    fontSize: 10.5,
     color: '#64748B',
     textAlign: 'center',
-    lineHeight: 16,
+    lineHeight: 15,
   },
 });

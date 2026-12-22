@@ -100,7 +100,18 @@ export const AppProvider = ({ children }) => {
     Boolean(saved.hasSeenWelcomeSplash && saved.welcomeSplashVersion === '1.0.12')
   );
   const [hasJoinedTelegramChannel, setHasJoinedTelegramChannel] = useState(
-    Boolean(saved.hasJoinedTelegramChannel)
+    Boolean(saved.hasJoinedTelegramChannel && saved.telegramJoinGateVersion === 'UmmahTechEthiopia_v1')
+  );
+  const [telegramVerifyCode] = useState(() => {
+    if (saved.telegramVerifyCode && /^[a-zA-Z0-9_-]{6,32}$/.test(saved.telegramVerifyCode)) {
+      return saved.telegramVerifyCode;
+    }
+    const rand = Math.random().toString(36).slice(2, 10);
+    const ts = Date.now().toString(36).slice(-4);
+    return `chk_${ts}${rand}`;
+  });
+  const [telegramVerifiedUserId, setTelegramVerifiedUserId] = useState(
+    saved.telegramVerifiedUserId || null
   );
   const [isOffline, setIsOffline] = useState(false);
 
@@ -355,6 +366,9 @@ export const AppProvider = ({ children }) => {
         hasSeenWelcomeSplash,
         welcomeSplashVersion: hasSeenWelcomeSplash ? '1.0.12' : saved.welcomeSplashVersion || '',
         hasJoinedTelegramChannel,
+        telegramJoinGateVersion: hasJoinedTelegramChannel ? 'UmmahTechEthiopia_v1' : '',
+        telegramVerifyCode,
+        telegramVerifiedUserId,
         user,
         ...progressSnapshot,
         notificationTopics,
@@ -393,6 +407,8 @@ export const AppProvider = ({ children }) => {
     hasCompletedOnboarding,
     hasSeenWelcomeSplash,
     hasJoinedTelegramChannel,
+    telegramVerifyCode,
+    telegramVerifiedUserId,
     user,
     completedLessonIds,
     unlockedAchievementIds,
@@ -551,7 +567,10 @@ export const AppProvider = ({ children }) => {
     setHasSeenWelcomeSplash(false);
   }, []);
 
-  const markTelegramChannelJoined = useCallback(() => {
+  const markTelegramChannelJoined = useCallback((verifiedUserId = null) => {
+    if (verifiedUserId) {
+      setTelegramVerifiedUserId(String(verifiedUserId));
+    }
     setHasJoinedTelegramChannel(true);
   }, []);
 
@@ -1981,6 +2000,8 @@ export const AppProvider = ({ children }) => {
     markWelcomeSplashSeen,
     reopenWelcomeSplash,
     hasJoinedTelegramChannel,
+    telegramVerifyCode,
+    telegramVerifiedUserId,
     markTelegramChannelJoined,
     categories,
     series,
