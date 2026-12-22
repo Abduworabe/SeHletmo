@@ -73,12 +73,26 @@ function sanitizeCode(raw) {
   return code;
 }
 
-async function handleVerifyCheckAndReply({ botToken, channelUsername, env, user, code, chatId, callbackQueryId = null }) {
+const SCHOLAR_NAME_AM = 'የተከበሩ ሸይኽ ዐብዱልሐሚድ ኢብኑ ያሲን አል–ለተሚይ (ሐፊዘሁሏህ)';
+const SCHOLAR_NAME_AR = 'فضيلة الشيخ عبد الحميد بن ياسين اللتمي حفظه الله';
+const SCHOLAR_NAME_EN = 'Shaykh Abdulhamid ibn Yasin Al-Latamiyy (may Allah preserve him)';
+
+async function handleVerifyCheckAndReply({
+  botToken,
+  channelUsername,
+  env,
+  user,
+  code,
+  chatId,
+  callbackQueryId = null,
+  messageId = null,
+}) {
   const check = await checkMembership(botToken, channelUsername, user.id);
 
   if (!check.ok) {
     const errText =
-      `⚠️ ማረጋገጥ አልተቻለም።\nPlease make sure @${env.BOT_USERNAME || 'UmmahTechEthiopiaBot'} is an admin in @${channelUsername}.`;
+      `⚠️ ማረጋገጥ አልተቻለም።\n\n` +
+      `ይህንን መተግበሪያ ለማረጋገጥ @${env.BOT_USERNAME || 'UmmahTechEthiopiaBot'} በ @${channelUsername} ውስጥ Admin መሆኑን ያረጋግጡ።`;
     if (callbackQueryId) {
       await tgCall(botToken, 'answerCallbackQuery', {
         callback_query_id: callbackQueryId,
@@ -117,14 +131,32 @@ async function handleVerifyCheckAndReply({ botToken, channelUsername, env, user,
       });
     }
 
+    const successText =
+      `السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ وَبَرَكَاتُهُ\n\n` +
+      `✅ አባልነትዎ በተሳካ ሁኔታ ተረጋግጧል!\n` +
+      `የ${SCHOLAR_NAME_AM} የትምህርቶች መተግበሪያ አሁን ክፍት ነው።\n` +
+      `ወደ መተግበሪያው ይመለሱ — በራስ-ሰር ይከፈታል።\n\n` +
+      `━━━━━━━━━━━━━━━━\n` +
+      `✅ تم التحقق من انضمامك بنجاح!\n` +
+      `تطبيق دروس ${SCHOLAR_NAME_AR} مفتوح لك الآن.\n` +
+      `عُد إلى التطبيق وسيُفتح تلقائياً.\n\n` +
+      `━━━━━━━━━━━━━━━━\n` +
+      `✅ Verified! Access to the lessons app of ${SCHOLAR_NAME_EN} is now unlocked.\n` +
+      `Return to the app — it will open automatically.\n\n` +
+      `بَارَكَ اللَّهُ فِي عِلْمِكُمْ وَعَمَلِكُمْ`;
+
+    if (messageId) {
+      const edited = await tgCall(botToken, 'editMessageText', {
+        chat_id: chatId,
+        message_id: messageId,
+        text: successText,
+      });
+      if (edited?.ok) return;
+    }
+
     await tgCall(botToken, 'sendMessage', {
       chat_id: chatId,
-      text:
-        `✅ ማረጋገጫው ተሳክቷል!\n` +
-        `✅ تم التحقق بنجاح!\n` +
-        `✅ Verified! You are a member of @${channelUsername}.\n\n` +
-        `አሁን ወደ መተግበሪያው ተመልሰው መጠቀም ይችላሉ።\n` +
-        `Please return to the SeHletmo app and tap "Verify Membership".`,
+      text: successText,
     });
     return;
   }
@@ -132,26 +164,39 @@ async function handleVerifyCheckAndReply({ botToken, channelUsername, env, user,
   if (callbackQueryId) {
     await tgCall(botToken, 'answerCallbackQuery', {
       callback_query_id: callbackQueryId,
-      text: `Please join @${channelUsername} first!`,
+      text: `Please tap "1. Join @${channelUsername}" first.`,
       show_alert: true,
     });
   }
 
   const buttons = [
-    [{ text: `📢 Join @${channelUsername}`, url: `https://t.me/${channelUsername}` }],
+    [{ text: `📢 1. Join @${channelUsername}`, url: `https://t.me/${channelUsername}` }],
   ];
   if (code) {
-    buttons.push([{ text: '✅ Joined — Check Again', callback_data: `recheck:${code}` }]);
+    buttons.push([{ text: '✅ 2. Confirm & Unlock App', callback_data: `recheck:${code}` }]);
+  }
+
+  const promptText =
+    `بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\n` +
+    `السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ وَبَرَكَاتُهُ\n\n` +
+    `📚 ${SCHOLAR_NAME_AM}\n` +
+    `ትምህርቶች፣ ኪታቦችና ፈታዋዎች መተግበሪያ\n\n` +
+    `መተግበሪያውን ለመክፈት እባክዎ ከታች ባሉት 2 ቀላል እርምጃዎች ያረጋግጡ፦\n` +
+    `1️⃣ «Join @${channelUsername}» ይጫኑ\n` +
+    `2️⃣ ተመልሰው «Confirm & Unlock App» ይጫኑ\n\n` +
+    `━━━━━━━━━━━━━━━━\n` +
+    `دروس ${SCHOLAR_NAME_AR}\n` +
+    `لفتح التطبيق: انضم أولاً إلى @${channelUsername} ثم اضغط زر التأكيد بالأسفل.\n\n` +
+    `«وَتَعَاوَنُوا عَلَى الْبِرِّ وَالتَّقْوَىٰ»`;
+
+  if (messageId && callbackQueryId) {
+    // Message already shows the join buttons; avoid spamming duplicate messages
+    return;
   }
 
   await tgCall(botToken, 'sendMessage', {
     chat_id: chatId,
-    text:
-      `⚠️ እስካሁን ይፋዊውን ቻናል (@${channelUsername}) አልተቀላቀሉም።\n` +
-      `⚠️ لم تنضم بعد إلى القناة الرسمية (@${channelUsername}).\n` +
-      `⚠️ You have not joined @${channelUsername} yet.\n\n` +
-      `1️⃣ Tap "Join @${channelUsername}" below\n` +
-      `2️⃣ Then tap "Joined — Check Again"`,
+    text: promptText,
     reply_markup: { inline_keyboard: buttons },
   });
 }
@@ -225,8 +270,10 @@ export default {
             await tgCall(botToken, 'sendMessage', {
               chat_id: chatId,
               text:
-                `እንኳን በደህና መጡ!\n` +
-                `To verify membership in @${verifyChannelUsername}, open the SeHletmo app and tap "Verify with @${botUsername}".`,
+                `السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ وَبَرَكَاتُهُ\n\n` +
+                `📚 ${SCHOLAR_NAME_AM}\n` +
+                `دروس ${SCHOLAR_NAME_AR}\n\n` +
+                `ለማረጋገጥ መተግበሪያውን ይክፈቱና «Verify in Telegram» ቁልፍን ይጫኑ።`,
               reply_markup: {
                 inline_keyboard: [
                   [{ text: `📢 Join @${verifyChannelUsername}`, url: `https://t.me/${verifyChannelUsername}` }],
@@ -250,6 +297,7 @@ export default {
               code,
               chatId: cq.message?.chat?.id || cq.from.id,
               callbackQueryId: cq.id,
+              messageId: cq.message?.message_id || null,
             });
           }
         }
