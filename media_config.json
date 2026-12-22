@@ -3,7 +3,7 @@
   "proxyBaseUrl": "",
   "verifyChannelUsername": "UmmahTechEthiopia",
   "verifyBotUsername": "UmmahTechEthiopiaBot",
-  "verifyWorkerUrl": "",
+  "verifyWorkerUrl": "https://telegram-audio-stream.ummahtechethiopia.workers.dev",
   "minRequiredVersion": "1.0.7",
   "notes": "Set cdnBaseUrl to a public base URL (e.g. https://huggingface.co/datasets/<user>/sehletmo-media/resolve/main or https://archive.org/download/<item>) and make the repo public so all APK installs automatically stream & download 24/7 even when the local PC is turned off. Set verifyWorkerUrl to your deployed Cloudflare Worker URL to enable strict @UmmahTechEthiopia membership verification via @UmmahTechEthiopiaBot."
 }
