@@ -99,6 +99,9 @@ export const AppProvider = ({ children }) => {
   const [hasSeenWelcomeSplash, setHasSeenWelcomeSplash] = useState(
     Boolean(saved.hasSeenWelcomeSplash && saved.welcomeSplashVersion === '1.0.12')
   );
+  const [hasJoinedTelegramChannel, setHasJoinedTelegramChannel] = useState(
+    Boolean(saved.hasJoinedTelegramChannel)
+  );
   const [isOffline, setIsOffline] = useState(false);
 
   // User Profile & Authentication (Offline Local Accounts + Guest Profile)
@@ -351,6 +354,7 @@ export const AppProvider = ({ children }) => {
         hasCompletedOnboarding,
         hasSeenWelcomeSplash,
         welcomeSplashVersion: hasSeenWelcomeSplash ? '1.0.12' : saved.welcomeSplashVersion || '',
+        hasJoinedTelegramChannel,
         user,
         ...progressSnapshot,
         notificationTopics,
@@ -388,6 +392,7 @@ export const AppProvider = ({ children }) => {
     isWifiOnly,
     hasCompletedOnboarding,
     hasSeenWelcomeSplash,
+    hasJoinedTelegramChannel,
     user,
     completedLessonIds,
     unlockedAchievementIds,
@@ -544,6 +549,10 @@ export const AppProvider = ({ children }) => {
 
   const reopenWelcomeSplash = useCallback(() => {
     setHasSeenWelcomeSplash(false);
+  }, []);
+
+  const markTelegramChannelJoined = useCallback(() => {
+    setHasJoinedTelegramChannel(true);
   }, []);
 
   const toggleFavorite = (id) => {
@@ -1971,6 +1980,8 @@ export const AppProvider = ({ children }) => {
     hasSeenWelcomeSplash,
     markWelcomeSplashSeen,
     reopenWelcomeSplash,
+    hasJoinedTelegramChannel,
+    markTelegramChannelJoined,
     categories,
     series,
     lessons,
