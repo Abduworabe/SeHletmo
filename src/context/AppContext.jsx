@@ -7,6 +7,7 @@ import {
   setCustomProxyOrigin as applyCustomProxyOrigin,
   probeReachableProxyOrigin,
   refreshRemoteMediaConfig,
+  getVerifyConfig,
 } from '../config/streamConfig';
 import {
   getInstalledAppVersion,
@@ -113,6 +114,7 @@ export const AppProvider = ({ children }) => {
   const [telegramVerifiedUserId, setTelegramVerifiedUserId] = useState(
     saved.telegramVerifiedUserId || null
   );
+  const [telegramWasRevoked, setTelegramWasRevoked] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
 
   // User Profile & Authentication (Offline Local Accounts + Guest Profile)
@@ -571,8 +573,72 @@ export const AppProvider = ({ children }) => {
     if (verifiedUserId) {
       setTelegramVerifiedUserId(String(verifiedUserId));
     }
+    setTelegramWasRevoked(false);
     setHasJoinedTelegramChannel(true);
   }, []);
+
+  // Continuous background membership check against @UmmahTechEthiopia via Cloudflare Worker.
+  // Only re-locks when Telegram explicitly confirms the user left (never on offline/network errors).
+  useEffect(() => {
+    if (!hasJoinedTelegramChannel) return;
+    let cancelled = false;
+    let isCheckingNow = false;
+
+    const runBgCheck = async () => {
+      if (cancelled || isCheckingNow || isOffline) return;
+      isCheckingNow = true;
+      try {
+        let cfg = getVerifyConfig();
+        if (!cfg?.verifyWorkerUrl) {
+          const fresh = await refreshRemoteMediaConfig(4000);
+          if (fresh?.verifyWorkerUrl) cfg = fresh;
+        }
+        if (cancelled || !cfg?.verifyWorkerUrl) return;
+
+        const userParam = telegramVerifiedUserId
+          ? `&user_id=${encodeURIComponent(telegramVerifiedUserId)}`
+          : '';
+        const url = `${cfg.verifyWorkerUrl}/verify-status?code=${encodeURIComponent(
+          telegramVerifyCode
+        )}${userParam}&t=${Date.now()}`;
+        const res = await fetch(url, { method: 'GET' });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (cancelled || !data || data.ok !== true) return;
+
+        if (data.verified === true) {
+          if (data.userId && String(data.userId) !== String(telegramVerifiedUserId || '')) {
+            setTelegramVerifiedUserId(String(data.userId));
+          }
+          return;
+        }
+
+        const confirmedLeft = data.recheckSource === 'live_telegram';
+        const unverifiedLegacy = data.recheckSource === 'kv_missing' && !telegramVerifiedUserId;
+        if (confirmedLeft || unverifiedLegacy) {
+          setTelegramWasRevoked(confirmedLeft);
+          setHasJoinedTelegramChannel(false);
+        }
+      } catch {
+        // Ignore network/timeout errors so offline users are never falsely locked out
+      } finally {
+        isCheckingNow = false;
+      }
+    };
+
+    const startupTimer = setTimeout(runBgCheck, 1500);
+    const interval = setInterval(runBgCheck, 90000);
+    const appSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') runBgCheck();
+    });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(startupTimer);
+      clearInterval(interval);
+      appSub.remove();
+    };
+  }, [hasJoinedTelegramChannel, isOffline, telegramVerifyCode, telegramVerifiedUserId]);
 
   const toggleFavorite = (id) => {
     setFavoriteIds((prev) => {
@@ -2002,6 +2068,7 @@ export const AppProvider = ({ children }) => {
     hasJoinedTelegramChannel,
     telegramVerifyCode,
     telegramVerifiedUserId,
+    telegramWasRevoked,
     markTelegramChannelJoined,
     categories,
     series,

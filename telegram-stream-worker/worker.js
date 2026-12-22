@@ -103,10 +103,10 @@ async function handleVerifyCheckAndReply({ botToken, channelUsername, env, user,
     };
 
     if (env.VERIFY_KV && code) {
-      await env.VERIFY_KV.put(`code_${code}`, JSON.stringify(record), { expirationTtl: 86400 });
+      await env.VERIFY_KV.put(`code_${code}`, JSON.stringify(record));
     }
     if (env.VERIFY_KV) {
-      await env.VERIFY_KV.put(`user_${user.id}`, JSON.stringify(record), { expirationTtl: 86400 });
+      await env.VERIFY_KV.put(`user_${user.id}`, JSON.stringify(record));
     }
 
     if (callbackQueryId) {
@@ -261,18 +261,57 @@ export default {
       }
     }
 
-    // 4. App Polling Endpoint: GET /verify-status?code=<code>
+    // 4. App Polling & Background Enforcement Endpoint: GET /verify-status?code=<code>[&user_id=<id>]
     if (url.pathname === '/verify-status') {
       const code = sanitizeCode(url.searchParams.get('code'));
-      if (!code) {
-        return jsonResponse({ ok: false, verified: false, error: 'Invalid or missing code' }, 400);
+      const queryUserId = String(url.searchParams.get('user_id') || '').trim();
+      const validQueryUserId = /^\d+$/.test(queryUserId) ? queryUserId : '';
+
+      if (!code && !validQueryUserId) {
+        return jsonResponse({ ok: false, verified: false, error: 'Invalid or missing code/user_id' }, 400);
       }
+
+      // Direct live Telegram re-check when app sends verified user_id in background
+      if (botToken && validQueryUserId) {
+        const live = await checkMembership(botToken, verifyChannelUsername, validQueryUserId);
+        if (live.ok) {
+          return jsonResponse({
+            ok: true,
+            verified: live.member,
+            member: live.member,
+            status: live.status,
+            userId: Number(validQueryUserId),
+            channel: `@${verifyChannelUsername}`,
+            recheckSource: 'live_telegram',
+          });
+        }
+        return jsonResponse(
+          {
+            ok: false,
+            verified: false,
+            member: false,
+            status: live.status,
+            channel: `@${verifyChannelUsername}`,
+            description: live.description,
+            recheckSource: 'telegram_error',
+          },
+          502
+        );
+      }
+
       if (!env.VERIFY_KV) {
         return jsonResponse({ ok: false, verified: false, error: 'VERIFY_KV binding not configured' }, 500);
       }
-      const raw = await env.VERIFY_KV.get(`code_${code}`);
+
+      const raw = code ? await env.VERIFY_KV.get(`code_${code}`) : null;
       if (!raw) {
-        return jsonResponse({ ok: true, verified: false, member: false, channel: `@${verifyChannelUsername}` });
+        return jsonResponse({
+          ok: true,
+          verified: false,
+          member: false,
+          channel: `@${verifyChannelUsername}`,
+          recheckSource: 'kv_missing',
+        });
       }
       const parsed = JSON.parse(raw);
 
@@ -289,11 +328,24 @@ export default {
             username: parsed.username || null,
             channel: `@${verifyChannelUsername}`,
             verifiedAt: parsed.verifiedAt || null,
+            recheckSource: 'live_telegram',
           });
         }
+        return jsonResponse(
+          {
+            ok: false,
+            verified: false,
+            member: false,
+            status: live.status,
+            channel: `@${verifyChannelUsername}`,
+            description: live.description,
+            recheckSource: 'telegram_error',
+          },
+          502
+        );
       }
 
-      return jsonResponse({ ok: true, ...parsed });
+      return jsonResponse({ ok: true, ...parsed, recheckSource: 'kv_cached' });
     }
 
     // 5. Direct Member Check Endpoint: GET /verify-member?user_id=<id>
